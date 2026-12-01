@@ -1,4 +1,4 @@
-// Fetch streams, drafts 11 to 18. The bytes follow the figures of the draft texts (FETCH_HEADER and the fetch object fields).
+// Fetch streams, drafts 11 to 23. The bytes follow the figures of the draft texts (FETCH_HEADER and the fetch object fields).
 import { describe, expect, it } from 'vitest';
 import { createIetfTracker } from '../moqt/control';
 import { createFetchFramer, createUniFramer, type FetchLookup } from '../moqt/fetch';
@@ -165,5 +165,70 @@ describe('fetch framer with properties', () => {
     const bytes = [...HEADER, 0x1c, 1, 0, 0x80, 1, 1, 0x20, 2, 0x0a, 0x0b, 1, 2];
     const { output } = runAll(createFetchFramer(18), splits(bytes, 1), (u) => (u.moqt?.object === 0 ? null : u.payload));
     expect(output).toEqual([...HEADER, 0x3f, 1, 0, 1, 0x80, 2, 0x0a, 0x0b, 1, 2]);
+  });
+});
+
+describe('fetch framer, drafts 19 to 23', () => {
+  const draft18 = STREAMS.find((s) => s.draft === 18) as (typeof STREAMS)[number];
+
+  it.each([19, 20, 21, 22])('draft %i reads the objects of draft 18 in the same way', (draft) => {
+    const { objects, output } = runAll(createFetchFramer(draft), splits(draft18.bytes, 3));
+    expect(ids(objects)).toEqual(draft18.want);
+    expect(output).toEqual(draft18.bytes);
+  });
+
+  it('draft 20: End of Timed-Out Range (0x20C) moves the prior IDs', () => {
+    // Object g5 o0, then 0x20C (vi64 0x82 0x0C): group delta 0 = group 6, object 2. Then 0x00: group 6, object 3.
+    const bytes = [...HEADER, 0x1c, 5, 0, 0x80, 1, 1, 0x82, 0x0c, 0, 2, 0x00, 1, 2];
+    const { objects, output } = runAll(createFetchFramer(20), splits(bytes, 2));
+    expect(ids(objects)).toEqual([[5, 0, 0, 1], [6, 0, 3, 1]]);
+    expect(output).toEqual(bytes);
+    expect(runAll(createFetchFramer(19), [Uint8Array.from(bytes)]).objects).toHaveLength(1);
+  });
+
+  // Draft 23: g5 o0; object delta 1 with no group delta = o3; next = o4; End of Group (0x80, vi64 0x80 0x80); group delta 0 = g6 o0;
+  // End of Range 0x8C (vi64 0x80 0x8C) with group delta 0 and object delta 2 = g6 o3; next = o4; End of Track (0x81).
+  const bytes23 = [...HEADER, 0x1c, 5, 0, 0x80, 1, 1, 0x04, 1, 1, 2, 0x00, 1, 3, 0x80, 0x80, 0x0c, 0, 0, 1, 4, 0x80, 0x8c, 0, 2, 0x00, 1, 5, 0x80, 0x81];
+  const want23 = [[5, 0, 0, 1], [5, 0, 3, 1], [5, 0, 4, 1], [6, 0, 0, 1], [6, 0, 4, 1]];
+
+  it('draft 23: object deltas add 2, End of Range has its own deltas, End of Group and End of Track carry no fields', () => {
+    for (const size of [1, 4, bytes23.length]) {
+      const { objects, output } = runAll(createFetchFramer(23), splits(bytes23, size));
+      expect(ids(objects)).toEqual(want23);
+      expect(output).toEqual(bytes23);
+    }
+  });
+
+  it.each([0, 2])('draft 23: a drop of object %i writes the next one again so the app reads the same IDs', (index) => {
+    const dropped = want23[index] as number[];
+    const { output } = runAll(createFetchFramer(23), splits(bytes23, 100), (u) => (u.moqt?.group === dropped[0] && u.moqt?.object === dropped[2] ? null : u.payload));
+    expect(ids(runAll(createFetchFramer(23), [Uint8Array.from(output)]).objects)).toEqual(want23.filter((_, i) => i !== index));
+  });
+
+  it('draft 23: no object can follow End of Track by the prior object ID', () => {
+    const { objects } = runAll(createFetchFramer(23), [Uint8Array.from([...HEADER, 0x1c, 5, 0, 0x80, 1, 1, 0x80, 0x81, 0x00, 1, 2])]);
+    expect(objects).toHaveLength(1);
+  });
+});
+
+describe('FETCH in the tracker, drafts 20 to 22', () => {
+  it('draft 22: a FETCH with only the track and parameters, and a typed LOCATION_FILTER before GROUP_ORDER', () => {
+    const tracker = createIetfTracker(22);
+    // Request 2, namespace (demo), name catalog, parameters: LOCATION_FILTER 0x21 type 2 (start 1/0), GROUP_ORDER (delta 1) = descending.
+    tracker.sent(4, message(0x16, [2, 1, ...text('demo'), ...text('catalog'), 2, 0x21, 2, 1, 0, 1, 2]));
+    expect(tracker.fetchOf(2)).toEqual({ track: 'catalog', descending: true });
+  });
+
+  it('draft 20: a LOCATION_FILTER with its length', () => {
+    const tracker = createIetfTracker(20);
+    tracker.sent(4, message(0x16, [2, 1, ...text('demo'), ...text('catalog'), 2, 0x21, 3, 1, 0, 0, 1, 2]));
+    expect(tracker.fetchOf(2)).toEqual({ track: 'catalog', descending: true });
+  });
+
+  it('draft 22: a fill fetch stream has the request ID of its SUBSCRIBE', () => {
+    const tracker = createIetfTracker(22);
+    tracker.sent(0, message(0x03, [6, 1, ...text('demo'), ...text('video'), 0]));
+    expect(tracker.fetchOf(6)).toEqual({ track: 'video' });
+    expect(createIetfTracker(18).fetchOf(6)).toBeUndefined();
   });
 });

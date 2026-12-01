@@ -9,8 +9,9 @@ const SUBSCRIBE = 0x03;
 const SUBSCRIBE_OK = 0x04;
 const FETCH = 0x16;
 const STANDALONE_FETCH = 0x1;
-/** Draft 18, 10.2: the parameters that can come before GROUP_ORDER, and how each value is written. */
-const PARAMETER_SHAPES: Record<number, 'varint' | 'bytes' | 'location' | 'byte'> = {
+/** Drafts 18 to 23: the parameters that can come before GROUP_ORDER, and how each value is written. */
+type ParameterShape = 'varint' | 'bytes' | 'location' | 'byte' | 'filter';
+const PARAMETER_SHAPES: Record<number, ParameterShape> = {
   0x02: 'varint',
   0x03: 'bytes',
   0x04: 'varint',
@@ -18,10 +19,13 @@ const PARAMETER_SHAPES: Record<number, 'varint' | 'bytes' | 'location' | 'byte'>
   0x08: 'varint',
   0x09: 'location',
   0x0a: 'varint',
-  0x10: 'byte',
+  0x10: 'byte', // FORWARD, up to draft 22.
+  0x11: 'byte', // PAUSED, draft 23.
   0x20: 'byte',
-  0x21: 'bytes',
+  0x21: 'bytes', // SUBSCRIPTION_FILTER, then LOCATION_FILTER: length-prefixed up to draft 21, a filter type from draft 22.
 };
+/** Draft 22, LOCATION_FILTER: how many numbers follow each filter type. */
+const FILTER_FIELDS = [0, 1, 2, 3, 4, 0];
 const GROUP_ORDER = 0x22;
 const DESCENDING = 0x2;
 /** More than any control message that Sluice reads needs. A stream with more stops being read. */
@@ -150,8 +154,15 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
       type += delta.value;
       at = delta.next;
       if (type === GROUP_ORDER) return body[at] ?? null;
-      const shape = PARAMETER_SHAPES[type];
+      const shape = type === 0x21 && draft >= 22 ? 'filter' : PARAMETER_SHAPES[type];
       if (shape === 'byte') at++;
+      else if (shape === 'filter') {
+        const kind = readInt(body, at);
+        const fields = kind ? FILTER_FIELDS[kind.value] : undefined;
+        if (!kind || fields === undefined) return null;
+        at = kind.next;
+        for (let i = 0; i < fields && at <= body.length; i++) at = readInt(body, at)?.next ?? body.length + 1;
+      }
       else if (shape === 'varint') at = readInt(body, at)?.next ?? body.length + 1;
       else if (shape === 'location') {
         const groupField = readInt(body, at);
@@ -165,13 +176,26 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
     return null;
   };
 
-  /** FETCH: its request ID, and the track it asks for, by name or by the subscription it joins. */
+  /**
+   * FETCH: its request ID, and the track it asks for, by name or by the subscription it joins. From draft 20 a FETCH has only the
+   * track and parameters: the range is a parameter, and joining a subscription is a fill fetch of the SUBSCRIBE itself.
+   */
   const fetch = (body: Uint8Array): ControlMessage['fields'] => {
     const fields: ControlMessage['fields'] = {};
     const request = readInt(body, 0);
     if (!request) return fields;
     fields.request_id = request.value;
     let at = request.next;
+    if (draft >= 20) {
+      const track = readTrack(body, at);
+      if (!track) return fields;
+      fields.track_namespace = track.namespace;
+      fields.track_name = track.name;
+      const found: FetchRequest = { track: track.name };
+      if (groupOrder(body, track.next) === DESCENDING) found.descending = true;
+      if (fetches.size < MAX_NAMES || fetches.has(request.value)) fetches.set(request.value, found);
+      return fields;
+    }
     if (draft <= 14) at += 2; // Subscriber Priority and Group Order, one byte each.
     else if (draft === 17) at = readInt(body, at)?.next ?? body.length + 1; // Required Request ID Delta.
     const type = readInt(body, at);
@@ -254,6 +278,7 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
     sent: (streamId, data) => feed(`out ${streamId}`, streamId, data, true),
     received: (streamId, data) => feed(`in ${streamId}`, streamId, data, false),
     nameOf: (alias) => names.get(alias),
-    fetchOf: (requestId) => fetches.get(requestId),
+    // From draft 20 a fetch stream can answer a SUBSCRIBE (a fill fetch), with the request ID of that SUBSCRIBE.
+    fetchOf: (requestId) => fetches.get(requestId) ?? (draft >= 20 && subscribed.has(requestId) ? { track: subscribed.get(requestId) as string } : undefined),
   };
 }

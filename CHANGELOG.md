@@ -10,7 +10,7 @@ All notable changes to this project are written here. The format follows
 - `pnpm docs:gif` makes the demo GIF of the README from the real panel and the local demo.
 
 ### Fixed
-- Fetch streams (drafts 11 to 18) are cut into objects: the Monitor, a recording and the `.moqtrace` export now have their
+- Fetch streams (drafts 11 to 23) are cut into objects: the Monitor, a recording and the `.moqtrace` export now have their
   objects, with the track of their FETCH (#15).
 
 ### Changed

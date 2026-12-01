@@ -219,7 +219,7 @@ Limits:
 - **MoQ track name** works once the app subscribed to the track: Sluice reads SUBSCRIBE and SUBSCRIBE_OK (ADR-45). A track that
   the server publishes on its own (PUBLISH) has only its alias. Track names were checked with test vectors of drafts 7 to 23,
   and with a real server on draft 22.
-- Fetch streams are cut into objects on drafts 11 to 18. A fetch object has no track alias: a rule on an alias never matches it, a
+- Fetch streams are cut into objects on drafts 11 to 23. A fetch object has no track alias: a rule on an alias never matches it, a
   rule on the track name does. On other drafts fetch streams stay in chunks.
 - If you drop the last object of a stream that has the END_OF_GROUP bit, the app takes the object before it as the end of the group.
 - Each draft was checked with MIT test vectors (see `THIRD_PARTY_NOTICES.md`). Only draft 22 streams were tested with a real
