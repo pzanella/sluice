@@ -195,3 +195,21 @@ describe('IETF catalog', () => {
     expect(found).toEqual([]);
   });
 });
+
+describe('IETF frame facts', () => {
+  const box = (type: string, body: number[]): number[] => {
+    const size = 8 + body.length;
+    return [size >>> 24, (size >> 16) & 0xff, (size >> 8) & 0xff, size & 0xff, ...Array.from(type, (c) => c.charCodeAt(0)), ...body];
+  };
+  const u32 = (n: number): number[] => [n >>> 24, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
+  // A moof whose first sample is a sync sample (trun with first sample flags 0x02000000).
+  const keyFragment = Uint8Array.from(box('moof', box('traf', box('trun', [...u32(0x000004), ...u32(1), ...u32(0x02000000)]))));
+
+  it('says a key frame on a video track, and none on an audio track of the catalog', () => {
+    const tracker = createIetfTracker(18, undefined, () => undefined);
+    const catalog = JSON.stringify({ tracks: [{ name: 'video', role: 'video', codec: 'avc1' }, { name: 'audio', role: 'audio', codec: 'mp4a.40.2', samplerate: 48_000 }] });
+    tracker.object({ trackAlias: 1, group: 0, subgroup: 0, object: 0, track: 'catalog' }, new TextEncoder().encode(catalog));
+    expect(tracker.object({ trackAlias: 2, group: 0, subgroup: 0, object: 0, track: 'video' }, keyFragment)).toEqual({ key: true });
+    expect(tracker.object({ trackAlias: 3, group: 0, subgroup: 0, object: 0, track: 'audio' }, keyFragment)).toEqual({});
+  });
+});

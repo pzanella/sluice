@@ -1,7 +1,8 @@
 // Track names for IETF MoQT, drafts 7 to 23 (ADR-45). Objects carry only a track alias. SUBSCRIBE gives the name, and the alias
 // comes in SUBSCRIBE (drafts 7 to 11), in SUBSCRIBE_OK with the request ID (12 to 16), or in SUBSCRIBE_OK on the same request
 // stream (17 and later). Layouts checked with the MIT test vectors in the fixtures (see THIRD_PARTY_NOTICES.md).
-import { parseCatalog } from '../../shared/catalog';
+import { parseCatalog, type Rendition } from '../../shared/catalog';
+import { analyzeFrame, type FrameFacts } from './media';
 import type { FetchRequest } from './fetch';
 import { readVi64, type MoqtObjectInfo } from './objects';
 import { readVarint } from './version';
@@ -44,8 +45,11 @@ export interface IetfTracker {
   nameOf(alias: number): string | undefined;
   /** What a FETCH of the app asked for, by its request ID: the objects of a fetch stream carry only this ID. */
   fetchOf(requestId: number): FetchRequest | undefined;
-  /** A whole object that the app got. A JSON object of a track whose name has `catalog` in it is the catalog of its namespace. */
-  object(info: MoqtObjectInfo, payload: Uint8Array): void;
+  /**
+   * A whole object that the app got. A JSON object of a track whose name has `catalog` in it is the catalog of its namespace. For
+   * another track: what the frame says (key frame), with its rendition from the catalog, so audio has no key frames.
+   */
+  object(info: MoqtObjectInfo, payload: Uint8Array): FrameFacts;
 }
 
 const decoder = new TextDecoder();
@@ -76,6 +80,8 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
   /** The namespace of each track name that the app asked for. */
   const namespaces = new Map<string, string>();
   const lastCatalog = new Map<string, string>();
+  /** The renditions of the last catalog, by track name. */
+  const renditions = new Map<string, Rendition>();
   const buffers = new Map<string, Uint8Array>();
   const stopped = new Set<string>();
 
@@ -268,13 +274,17 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
     fetchOf: (requestId) => fetches.get(requestId),
     object(info, payload) {
       const track = info.track;
-      if (!onCatalog || track === undefined || !track.includes('catalog') || payload[0] !== 0x7b || payload.length > MAX_CATALOG_BYTES) return;
+      if (track === undefined || !track.includes('catalog')) return analyzeFrame(payload, track === undefined ? undefined : renditions.get(track));
+      if (payload[0] !== 0x7b || payload.length > MAX_CATALOG_BYTES) return {};
       const namespace = namespaces.get(track) ?? '';
       const json = decoder.decode(payload);
-      if (lastCatalog.get(namespace) === json || !parseCatalog(json)) return;
-      if (lastCatalog.size >= MAX_NAMES && !lastCatalog.has(namespace)) return;
+      if (lastCatalog.get(namespace) === json) return {};
+      const list = parseCatalog(json);
+      if (!list || (lastCatalog.size >= MAX_NAMES && !lastCatalog.has(namespace))) return {};
       lastCatalog.set(namespace, json);
-      onCatalog(namespace, json);
+      for (const rendition of list) if (renditions.size < MAX_NAMES || renditions.has(rendition.name)) renditions.set(rendition.name, rendition);
+      onCatalog?.(namespace, json);
+      return {};
     },
   };
 }

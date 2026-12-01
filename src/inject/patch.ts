@@ -198,7 +198,11 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
           const track = tracker.nameOf(unit.moqt.trackAlias);
           if (track !== undefined) unit.moqt.track = track;
         }
-        if (unit.moqt && !unit.bypass) tracker.object(unit.moqt, unit.payload);
+        if (unit.moqt && !unit.bypass) {
+          const facts = tracker.object(unit.moqt, unit.payload);
+          if (facts.key !== undefined) unit.moqt.key = facts.key;
+          if (facts.mediaUs !== undefined) unit.moqt.mediaUs = facts.mediaUs;
+        }
       }
       return units;
     };
