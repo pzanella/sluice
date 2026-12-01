@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { createDatagramFramer, createSubgroupFramer, parseObjectDatagram, readVi64 as readVarint, writeVi64 as writeVarint, type ObjectFramer, type ObjectUnit } from '../moqt/objects';
+import { createDatagramFramer, createSubgroupFramer, parseObjectDatagram, readSubgroupStart, readVi64 as readVarint, writeVi64 as writeVarint, type ObjectFramer, type ObjectUnit } from '../moqt/objects';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/draft22-subgroup-recording.json', import.meta.url), 'utf8')) as {
   events: { kind: string; streamId: number; data: string | null }[];
@@ -209,5 +209,15 @@ describe('vi64', () => {
 
   it('reads any longer form of a value', () => {
     expect(readVarint(bytes(0xc0, 0, 0), 0)?.value).toBe(0);
+  });
+});
+
+describe('readSubgroupStart', () => {
+  it('reads the track alias and group of a draft 18 subgroup header, and nothing of another stream', () => {
+    // 0x54: explicit subgroup, first object. Alias 104, group 4, subgroup 0, priority 0x80.
+    expect(readSubgroupStart(Uint8Array.from([0x54, 0x68, 0x04, 0x00, 0x80, 0x00]), 18)).toEqual({ trackAlias: 104, group: 4 });
+    // A fetch stream (type 0x05) and a header that is not whole.
+    expect(readSubgroupStart(Uint8Array.from([0x05, 0x04, 0x1f]), 18)).toBeNull();
+    expect(readSubgroupStart(Uint8Array.from([0x54, 0x68]), 18)).toBeNull();
   });
 });

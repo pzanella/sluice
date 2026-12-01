@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parsePanelRequest, parseRuntimeMessage, parseTrace, type TraceEvent, type TraceFile } from '../../shared/protocol';
-import { createRecorder, MAX_HEAD_BYTES, MAX_HEAD_GAP_MS, MAX_RECORD_BYTES } from '../recorder';
+import { createRecorder, MAX_GROUP_BYTES, MAX_HEAD_BYTES, MAX_HEAD_GAP_MS, MAX_RECORD_BYTES } from '../recorder';
 import { createReplaySession } from '../replay';
 import { install as patchInstall, type Runtime } from '../patch';
 import { createMockWebTransport } from './mock-webtransport';
@@ -314,6 +314,53 @@ describe('recording an open session (ADR-34)', () => {
     recorder.sessionClosed(session, { closeCode: 0, reason: '' });
     recorder.start();
     expect(recorder.stop().events.length).toBe(0);
+  });
+});
+
+describe('recording an open IETF session (ADR-62)', () => {
+  const session = { id: 1, url: 'https://x/', startedAt: 0 };
+  const media = (recorder: ReturnType<typeof createRecorder>, streamId: number, group: number, size = 4, fin = false, track = 7): void =>
+    recorder.add(session, { kind: 'uni', streamId, origin: 'remote', data: new Uint8Array(size), fin }, false, { track, group });
+
+  it('starts at the first subgroup of the current group, with all its streams and no hole', () => {
+    let time = 0;
+    const recorder = createRecorder(() => time);
+    recorder.add(session, { kind: 'bidi', streamId: 1, origin: 'local', data: new Uint8Array(2), fin: false });
+    media(recorder, 10, 3, 4, true); // An older group: not wanted.
+    time = 100;
+    media(recorder, 11, 4, 4, true); // Subgroup 0 of group 4, with the key frame.
+    time = 200;
+    media(recorder, 12, 4); // Still open when the recording starts.
+    time = 5000;
+    recorder.start();
+    media(recorder, 12, 4, 4, true);
+    media(recorder, 13, 4, 4, true); // A new subgroup of the same group.
+    const { events } = recorder.stop();
+    expect(events.map((e) => e.streamId)).toEqual([1, 11, 12, 12, 13]);
+    // The start plays fast, then the rest in its timing.
+    expect(events.map((e) => e.t)).toEqual([0, MAX_HEAD_GAP_MS, 2 * MAX_HEAD_GAP_MS, 2 * MAX_HEAD_GAP_MS, 2 * MAX_HEAD_GAP_MS]);
+  });
+
+  it('waits for the next group of a track whose group was too large to keep', () => {
+    const recorder = createRecorder(() => 0);
+    media(recorder, 11, 4, MAX_GROUP_BYTES + 1);
+    recorder.start();
+    media(recorder, 11, 4, 4, true);
+    media(recorder, 12, 4, 4, true);
+    media(recorder, 13, 5, 4, true);
+    expect(recorder.stop().events.map((e) => e.streamId)).toEqual([13]);
+  });
+
+  it('keeps one group for each track', () => {
+    let time = 0;
+    const recorder = createRecorder(() => time);
+    media(recorder, 11, 4, 4, true, 7);
+    time = 1;
+    media(recorder, 12, 9, 4, true, 8);
+    time = 2;
+    media(recorder, 13, 5, 4, true, 7);
+    recorder.start();
+    expect(recorder.stop().events.map((e) => e.streamId)).toEqual([12, 13]);
   });
 });
 

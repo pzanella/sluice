@@ -207,6 +207,12 @@ function parseSubgroupHeader(data: Uint8Array, format: ObjectFormat): Parsed<Sub
   return { flags, trackAlias: trackAlias.value, group: group.value, subgroup, priority, bytes: data.slice(0, at) };
 }
 
+/** The track alias and group of a subgroup stream, from its first bytes. Null for any other stream, or a header not whole yet. */
+export function readSubgroupStart(data: Uint8Array, draft: number): { trackAlias: number; group: number } | null {
+  const parsed = parseSubgroupHeader(data, formatOf(draft));
+  return typeof parsed === 'object' ? { trackAlias: parsed.trackAlias, group: parsed.group } : null;
+}
+
 /**
  * A header, then objects. From draft 14 each object ID is a delta from the object before it, so a drop changes the bytes of the next object. A drop of the
  * first object can change the header. So all bytes are built at delivery, when the fate of every earlier object is known. With no change the bytes are the

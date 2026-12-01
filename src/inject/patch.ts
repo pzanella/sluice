@@ -11,10 +11,10 @@ import { OBJECT_DRAFTS } from '../shared/rules';
 import { wrapWritable } from './outgoing';
 import { createOverlay, type Overlay } from './overlay';
 import { createLiteTracker, LITE_VERSIONS, type LiteTracker } from './moqt/lite';
-import { createDatagramFramer, createSubgroupFramer, type ObjectFramer, type ObjectUnit } from './moqt/objects';
+import { createDatagramFramer, createSubgroupFramer, readSubgroupStart, type ObjectFramer, type ObjectUnit } from './moqt/objects';
 import { createIetfTracker, type IetfTracker } from './moqt/control';
 import { createSetupReader, versionFromOffer, versionFromProtocol, type MoqtVersion } from './moqt/version';
-import { createRecorder, type Recording } from './recorder';
+import { createRecorder, type Recording, type StreamGroup } from './recorder';
 import { createReplaySession, type ReplaySession } from './replay';
 import { createPipeline, createStats, type ChunkContext, type Pipeline, type PipelineResult, type Stats } from './pipeline';
 import { proxyPlatform } from './proxy';
@@ -100,6 +100,8 @@ interface Session extends SessionInfo {
   readSetup?: ReturnType<typeof createSetupReader> | null;
   /** Uni streams of a moq-lite session: true for media. */
   mediaStreams?: Map<number, boolean>;
+  /** IETF MoQT: the track and group of each subgroup stream that is open, null for other streams (ADR-62). */
+  streamGroups?: Map<number, StreamGroup | null>;
   /** Set when the app first reads this kind of message: before that, there is nothing to add to. */
   injectDatagram?: (data: Uint8Array<ArrayBuffer>) => InjectFailure | null;
   injectUni?: (stream: ReadableStream) => InjectFailure | null;
@@ -250,7 +252,20 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
             } else media = seen ?? false;
             if (fin) session.mediaStreams?.delete(meta.streamId);
           }
-          if (!session.replaying) recorder.add(session, { kind: meta.kind, streamId: meta.streamId, origin: meta.origin, data, fin }, media);
+          // On its first bytes, a uni stream of an IETF session says its track and group, unless it is a catalog (ADR-62).
+          let group: StreamGroup | null = null;
+          const draft = session.moqt?.draft;
+          if (meta.kind === 'uni' && meta.streamId !== null && session.ietf && draft !== null && draft !== undefined) {
+            const seen = session.streamGroups?.get(meta.streamId);
+            if (seen === undefined && data) {
+              const start = readSubgroupStart(data, draft);
+              const name = start ? session.ietf.nameOf(start.trackAlias) : undefined;
+              group = start && !name?.includes('catalog') ? { track: start.trackAlias, group: start.group } : null;
+              (session.streamGroups ??= new Map()).set(meta.streamId, group);
+            } else group = seen ?? null;
+            if (fin) session.streamGroups?.delete(meta.streamId);
+          }
+          if (!session.replaying) recorder.add(session, { kind: meta.kind, streamId: meta.streamId, origin: meta.origin, data, fin }, media, group ?? undefined);
         }
       },
       run: runWithStall,
