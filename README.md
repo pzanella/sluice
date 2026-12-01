@@ -126,7 +126,9 @@ What each part was checked with, so you know how far to trust it.
 | Part | Checked with | Not yet checked |
 |---|---|---|
 | IETF MoQT draft 22: streams and track names | A real server, unit tests | |
-| IETF MoQT drafts 7 to 23: SUBSCRIBE, SUBSCRIBE_OK, objects on streams and datagrams | IETF test vectors, unit tests | Real servers on drafts other than 22; object datagrams with a real server |
+| IETF MoQT draft 18: streams, fetch streams, the catalog, record and replay | A real server and player (CMAF), unit tests | |
+| IETF MoQT drafts 7 to 23: SUBSCRIBE, SUBSCRIBE_OK, objects on streams and datagrams | IETF test vectors, unit tests | Real servers on drafts other than 18 and 22; object datagrams with a real server |
+| IETF MoQT drafts 11 to 23: FETCH and fetch streams | The draft texts, unit tests | Real servers on drafts other than 18 |
 | moq-lite 3 to 6 | The local test server (moq-lite 4), unit tests | |
 | `.moqtrace` files | A shared corpus with captures of real sessions | |
 | Rules, record and replay, Monitor, workers, popup | e2e tests with the extension in Chromium | |
