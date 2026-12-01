@@ -1,11 +1,29 @@
 // Track names for IETF MoQT, drafts 7 to 23 (ADR-45). Objects carry only a track alias. SUBSCRIBE gives the name, and the alias
 // comes in SUBSCRIBE (drafts 7 to 11), in SUBSCRIBE_OK with the request ID (12 to 16), or in SUBSCRIBE_OK on the same request
 // stream (17 and later). Layouts checked with the MIT test vectors in the fixtures (see THIRD_PARTY_NOTICES.md).
+import type { FetchRequest } from './fetch';
 import { readVi64 } from './objects';
 import { readVarint } from './version';
 
 const SUBSCRIBE = 0x03;
 const SUBSCRIBE_OK = 0x04;
+const FETCH = 0x16;
+const STANDALONE_FETCH = 0x1;
+/** Draft 18, 10.2: the parameters that can come before GROUP_ORDER, and how each value is written. */
+const PARAMETER_SHAPES: Record<number, 'varint' | 'bytes' | 'location' | 'byte'> = {
+  0x02: 'varint',
+  0x03: 'bytes',
+  0x04: 'varint',
+  0x06: 'varint',
+  0x08: 'varint',
+  0x09: 'location',
+  0x0a: 'varint',
+  0x10: 'byte',
+  0x20: 'byte',
+  0x21: 'bytes',
+};
+const GROUP_ORDER = 0x22;
+const DESCENDING = 0x2;
 /** More than any control message that Sluice reads needs. A stream with more stops being read. */
 const MAX_STREAM_BYTES = 64 * 1024;
 const MAX_TEXT = 4096;
@@ -21,6 +39,8 @@ export interface IetfTracker {
   received(streamId: number, data: Uint8Array): void;
   /** The name of a track by its alias, once SUBSCRIBE (and its answer) went by. */
   nameOf(alias: number): string | undefined;
+  /** What a FETCH of the app asked for, by its request ID: the objects of a fetch stream carry only this ID. */
+  fetchOf(requestId: number): FetchRequest | undefined;
 }
 
 const decoder = new TextDecoder();
@@ -44,6 +64,9 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
   const names = new Map<number, string>();
   const byRequest = new Map<number, string>();
   const byStream = new Map<number, string>();
+  /** Track names of SUBSCRIBE by request ID, for a FETCH that joins a subscription. */
+  const subscribed = new Map<number, string>();
+  const fetches = new Map<number, FetchRequest>();
   const buffers = new Map<string, Uint8Array>();
   const stopped = new Set<string>();
 
@@ -92,9 +115,89 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
     const name = readText(body, at);
     if (!name) return fields;
     fields.track_name = name.value;
+    remember(subscribed, first.value, name.value);
     if (alias !== null) remember(names, alias, name.value);
     else if (draft >= 17) remember(byStream, streamId, name.value);
     else remember(byRequest, first.value, name.value);
+    return fields;
+  };
+
+  /** Namespace (a tuple), then the name. */
+  const readTrack = (body: Uint8Array, start: number): { namespace: string[]; name: string; next: number } | null => {
+    const count = readInt(body, start);
+    if (!count || count.value > MAX_TUPLE) return null;
+    let at = count.next;
+    const namespace: string[] = [];
+    for (let i = 0; i < count.value; i++) {
+      const part = readText(body, at);
+      if (!part) return null;
+      namespace.push(part.value);
+      at = part.next;
+    }
+    const name = readText(body, at);
+    return name ? { namespace, name: name.value, next: name.next } : null;
+  };
+
+  /** Draft 18: the GROUP_ORDER parameter, read past the parameters before it. Null when it is not there or cannot be reached. */
+  const groupOrder = (body: Uint8Array, start: number): number | null => {
+    const count = readInt(body, start);
+    if (!count) return null;
+    let at = count.next;
+    let type = 0;
+    for (let i = 0; i < count.value; i++) {
+      const delta = readInt(body, at);
+      if (!delta) return null;
+      type += delta.value;
+      at = delta.next;
+      if (type === GROUP_ORDER) return body[at] ?? null;
+      const shape = PARAMETER_SHAPES[type];
+      if (shape === 'byte') at++;
+      else if (shape === 'varint') at = readInt(body, at)?.next ?? body.length + 1;
+      else if (shape === 'location') {
+        const groupField = readInt(body, at);
+        at = (groupField && readInt(body, groupField.next)?.next) ?? body.length + 1;
+      } else if (shape === 'bytes') {
+        const length = readInt(body, at);
+        at = length ? length.next + length.value : body.length + 1;
+      } else return null;
+      if (at > body.length || type > GROUP_ORDER) return null;
+    }
+    return null;
+  };
+
+  /** FETCH: its request ID, and the track it asks for, by name or by the subscription it joins. */
+  const fetch = (body: Uint8Array): ControlMessage['fields'] => {
+    const fields: ControlMessage['fields'] = {};
+    const request = readInt(body, 0);
+    if (!request) return fields;
+    fields.request_id = request.value;
+    let at = request.next;
+    if (draft <= 14) at += 2; // Subscriber Priority and Group Order, one byte each.
+    else if (draft === 17) at = readInt(body, at)?.next ?? body.length + 1; // Required Request ID Delta.
+    const type = readInt(body, at);
+    if (!type) return fields;
+    fields.fetch_type = type.value;
+    at = type.next;
+    const found: FetchRequest = {};
+    if (type.value === STANDALONE_FETCH) {
+      const track = readTrack(body, at);
+      if (!track) return fields;
+      fields.track_namespace = track.namespace;
+      fields.track_name = track.name;
+      found.track = track.name;
+      at = track.next;
+      // Start and End Location: two numbers each. Draft 11 has the same four numbers with other names.
+      for (let i = 0; i < 4 && at <= body.length; i++) at = readInt(body, at)?.next ?? body.length + 1;
+    } else {
+      const joining = readInt(body, at);
+      if (!joining) return fields;
+      fields.joining_request_id = joining.value;
+      const name = subscribed.get(joining.value);
+      if (name !== undefined) found.track = name;
+      at = readInt(body, joining.next)?.next ?? body.length + 1;
+    }
+    if (draft >= 18 && at <= body.length && groupOrder(body, at) === DESCENDING) found.descending = true;
+    if (fetches.size < MAX_NAMES || fetches.has(request.value)) fetches.set(request.value, found);
     return fields;
   };
 
@@ -133,6 +236,7 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
       const body = all.subarray(length.next, end);
       let fields: ControlMessage['fields'] = {};
       if (local && type.value === SUBSCRIBE) fields = subscribe(streamId, body);
+      else if (local && type.value === FETCH) fields = fetch(body);
       else if (!local && type.value === SUBSCRIBE_OK) fields = subscribeOk(streamId, body);
       onMessage?.({ local, streamId, type: type.value, raw: all.slice(0, end), fields });
       all = all.slice(end);
@@ -150,5 +254,6 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
     sent: (streamId, data) => feed(`out ${streamId}`, streamId, data, true),
     received: (streamId, data) => feed(`in ${streamId}`, streamId, data, false),
     nameOf: (alias) => names.get(alias),
+    fetchOf: (requestId) => fetches.get(requestId),
   };
 }

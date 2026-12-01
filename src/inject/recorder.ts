@@ -33,6 +33,7 @@ interface RecordedSession {
 interface NotedObject {
   track?: string;
   trackAlias: number;
+  fetch?: number;
   group: number;
   key?: boolean;
   mediaUs?: number;
@@ -208,7 +209,7 @@ export function createRecorder(now: () => number): Recorder {
       if (key !== null && streams.get(key)?.skip) return;
       let tracks = counted.get(sessionId);
       if (!tracks) counted.set(sessionId, (tracks = new Map()));
-      const name = object.track ?? `alias ${object.trackAlias}`;
+      const name = object.track ?? (object.fetch === undefined ? `alias ${object.trackAlias}` : `fetch ${object.fetch}`);
       let row = tracks.get(name);
       if (!row) {
         if (tracks.size >= TRACE_MAX_TRACKS) return;
