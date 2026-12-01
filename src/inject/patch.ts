@@ -11,6 +11,7 @@ import { OBJECT_DRAFTS } from '../shared/rules';
 import { wrapWritable } from './outgoing';
 import { createOverlay, type Overlay } from './overlay';
 import { createLiteTracker, LITE_VERSIONS, type LiteTracker } from './moqt/lite';
+import { analyzeFrame } from './moqt/media';
 import { createDatagramFramer, createSubgroupFramer, readSubgroupStart, type ObjectFramer, type ObjectUnit } from './moqt/objects';
 import { createIetfTracker, type IetfTracker } from './moqt/control';
 import { createSetupReader, versionFromOffer, versionFromProtocol, type MoqtVersion } from './moqt/version';
@@ -100,7 +101,7 @@ interface Session extends SessionInfo {
   readSetup?: ReturnType<typeof createSetupReader> | null;
   /** Uni streams of a moq-lite session: true for media. */
   mediaStreams?: Map<number, boolean>;
-  /** IETF MoQT: the track and group of each subgroup stream that is open, null for other streams (ADR-62). */
+  /** IETF MoQT: the track, group and start of each open subgroup stream, null for other streams (ADR-62). */
   streamGroups?: Map<number, StreamGroup | null>;
   /** Set when the app first reads this kind of message: before that, there is nothing to add to. */
   injectDatagram?: (data: Uint8Array<ArrayBuffer>) => InjectFailure | null;
@@ -252,7 +253,7 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
             } else media = seen ?? false;
             if (fin) session.mediaStreams?.delete(meta.streamId);
           }
-          // On its first bytes, a uni stream of an IETF session says its track and group, unless it is a catalog (ADR-62).
+          // On its first bytes, an IETF uni stream says its track and group, and if its first frame is a key frame. Not a catalog.
           let group: StreamGroup | null = null;
           const draft = session.moqt?.draft;
           if (meta.kind === 'uni' && meta.streamId !== null && session.ietf && draft !== null && draft !== undefined) {
@@ -260,7 +261,10 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
             if (seen === undefined && data) {
               const start = readSubgroupStart(data, draft);
               const name = start ? session.ietf.nameOf(start.trackAlias) : undefined;
-              group = start && !name?.includes('catalog') ? { track: start.trackAlias, group: start.group } : null;
+              group =
+                start && !name?.includes('catalog')
+                  ? { track: start.trackAlias, group: start.group, start: start.payload !== null && analyzeFrame(start.payload, undefined).key === true }
+                  : null;
               (session.streamGroups ??= new Map()).set(meta.streamId, group);
             } else group = seen ?? null;
             if (fin) session.streamGroups?.delete(meta.streamId);

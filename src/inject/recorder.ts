@@ -4,17 +4,15 @@ import { TRACE_MAX_TRACKS, TRACE_SENT_BYTES, type TraceSummary } from '../shared
 
 /** A long recording must not fill the memory of the page. Past this, it stops and says so. */
 export const MAX_RECORD_BYTES = 32 * 1024 * 1024;
-/**
- * IETF MoQT: a group is many subgroup streams, and only its start has a key frame. So the media of the current group of each
- * track is kept, for all open sessions together up to this size: a recording that starts in the middle of a group then starts
- * at its first subgroup (ADR-62). A group larger than this is not kept, and the recording waits for the next group of that track.
- */
-export const MAX_GROUP_BYTES = 24 * 1024 * 1024;
 
-/** The track and group of an IETF subgroup stream, from its header. */
+/**
+ * An IETF MoQT subgroup stream: its track, its group, and if a player can start on it (its first frame is a key frame). A group is
+ * many such streams, so a recording starts each track at the first new stream where a player can start (ADR-62).
+ */
 export interface StreamGroup {
   track: number;
   group: number;
+  start: boolean;
 }
 
 interface RecordedEvent {
@@ -75,14 +73,6 @@ const MAX_HEADS_BYTES = 8 * 1024 * 1024;
 /** Longest wait between two events of the start of a session, in a recording. */
 export const MAX_HEAD_GAP_MS = 20;
 
-interface GroupBuffer {
-  group: number;
-  events: RecordedEvent[];
-  bytes: number;
-  /** Too large: not kept. */
-  full: boolean;
-}
-
 interface Head {
   session: { id: number; url: string; startedAt: number; protocol?: string };
   events: RecordedEvent[];
@@ -97,13 +87,11 @@ export function createRecorder(now: () => number): Recorder {
   /** How much of a session the recording skipped, by session: it plays with no long wait in the middle. */
   const skipped = new Map<number, number>();
   /** Streams of open sessions, so a recording skips those that it would get in part. */
-  const streams = new Map<string, { lost: boolean; media: boolean; skip: boolean; group?: StreamGroup }>();
-  /** IETF MoQT: the current group of each track, by session and track alias. */
-  const groups = new Map<string, GroupBuffer>();
-  let groupBytes = 0;
-  /** The group of each track when the recording started, and if the recording has its start. */
-  const startGroups = new Map<string, { group: number; kept: boolean }>();
-  const groupKey = (sessionId: number, group: StreamGroup): string => `${sessionId} ${group.track}`;
+  const streams = new Map<string, { lost: boolean; media: boolean; skip: boolean }>();
+  /** IETF MoQT, by session and track alias: the newest group seen, that group when the recording started, and the tracks it began. */
+  const latestGroup = new Map<string, number>();
+  const startGroup = new Map<string, number>();
+  const began = new Set<string>();
   const streamKey = (sessionId: number, event: { kind: string; streamId: number | null; origin: string }): string | null =>
     event.streamId === null ? null : `${sessionId} ${event.kind} ${event.origin} ${event.streamId}`;
   let bytes = 0;
@@ -150,28 +138,17 @@ export function createRecorder(now: () => number): Recorder {
       skipped.clear();
       counted.clear();
       startedAt = now();
-      startGroups.clear();
-      for (const [key, buffer] of groups) startGroups.set(key, { group: buffer.group, kept: !buffer.full });
-      for (const [key, state] of streams) {
-        if (!state.group) {
-          state.skip = state.lost || state.media;
-          continue;
-        }
-        // An IETF subgroup stream is kept when its group is kept from its start.
-        const start = startGroups.get(`${key.split(' ')[0]} ${state.group.track}`);
-        state.skip = !start?.kept || start.group !== state.group.group;
-      }
+      for (const state of streams.values()) state.skip = state.lost || state.media;
+      startGroup.clear();
+      began.clear();
+      for (const [key, group] of latestGroup) startGroup.set(key, group);
       for (const { session, events: head } of heads.values()) {
         known(session);
-        const kept: RecordedEvent[] = [];
-        for (const [key, buffer] of groups) if (key.startsWith(`${session.id} `) && !buffer.full) kept.push(...buffer.events);
         // Only whole streams: a part of a stream is bytes that the app cannot read.
-        const whole = [...head, ...kept]
-          .filter((e) => {
-            const key = streamKey(session.id, e);
-            return key === null || !streams.get(key)?.skip;
-          })
-          .sort((a, b) => a.t - b.t);
+        const whole = head.filter((e) => {
+          const key = streamKey(session.id, e);
+          return key === null || !streams.get(key)?.skip;
+        });
         // The start plays fast: a long open session has answers spread over minutes (a probe stream of moq-lite answers every few
         // seconds), and the media of the recording must not wait for them (ADR-39).
         let before = 0;
@@ -191,10 +168,18 @@ export function createRecorder(now: () => number): Recorder {
       const key = streamKey(session.id, event);
       let state = key === null ? undefined : streams.get(key);
       if (key !== null && !state) {
-        state = { lost: false, media, skip: false, ...(group ? { group } : {}) };
-        // A new subgroup stream during a recording: kept only if the recording has the start of its group.
-        const start = group && on ? startGroups.get(groupKey(session.id, group)) : undefined;
-        if (group && start && (group.group < start.group || (group.group === start.group && !start.kept))) state.skip = true;
+        // An IETF subgroup stream is media: not in the start of the session.
+        state = { lost: false, media: media || group !== undefined, skip: false };
+        if (group) {
+          const track = `${session.id} ${group.track}`;
+          latestGroup.set(track, Math.max(group.group, latestGroup.get(track) ?? group.group));
+          // During a recording, a track begins at a stream where a player can start, or at a new group when its frames do not say.
+          if (on && !began.has(track)) {
+            const before = startGroup.get(track);
+            if (group.start || before === undefined || group.group > before) began.add(track);
+            else state.skip = true;
+          }
+        }
         streams.set(key, state);
       }
       // A copy: the original goes to the app, which takes the buffer.
@@ -205,28 +190,7 @@ export function createRecorder(now: () => number): Recorder {
         head = { session, events: [], bytes: 0, full: false };
         heads.set(session.id, head);
       }
-      if (state?.group) {
-        // IETF media: not in the start, but in the current group of its track.
-        const gkey = groupKey(session.id, state.group);
-        let buffer = groups.get(gkey);
-        if (!buffer || state.group.group > buffer.group) {
-          if (buffer) groupBytes -= buffer.bytes;
-          buffer = { group: state.group.group, events: [], bytes: 0, full: false };
-          groups.set(gkey, buffer);
-        }
-        if (state.group.group === buffer.group && !buffer.full) {
-          if (groupBytes + size > MAX_GROUP_BYTES) {
-            buffer.full = true;
-            groupBytes -= buffer.bytes;
-            buffer.events = [];
-            buffer.bytes = 0;
-          } else {
-            buffer.events.push({ ...event, sessionId: session.id, t: now() - session.startedAt, data: data() });
-            buffer.bytes += size;
-            groupBytes += size;
-          }
-        }
-      } else if (state?.media) {
+      if (state?.media) {
         // Not in the start. Skipped by a recording that comes later.
       } else if (head.full || head.bytes + size > MAX_HEAD_BYTES || headBytes + size > MAX_HEADS_BYTES) {
         head.full = true;
@@ -253,12 +217,8 @@ export function createRecorder(now: () => number): Recorder {
       const head = heads.get(session.id);
       if (head) headBytes -= head.bytes;
       heads.delete(session.id);
-      for (const [key, buffer] of [...groups]) {
-        if (!key.startsWith(`${session.id} `)) continue;
-        groupBytes -= buffer.bytes;
-        groups.delete(key);
-        startGroups.delete(key);
-      }
+      for (const map of [latestGroup, startGroup]) for (const key of [...map.keys()]) if (key.startsWith(`${session.id} `)) map.delete(key);
+      for (const key of [...began]) if (key.startsWith(`${session.id} `)) began.delete(key);
       for (const key of [...streams.keys()]) if (key.startsWith(`${session.id} `)) streams.delete(key);
       for (const key of [...sentBytes.keys()]) if (key.startsWith(`${session.id} `)) sentBytes.delete(key);
       if (on && info) known(session).close = { t: now() - session.startedAt - (skipped.get(session.id) ?? 0), closeCode: info.closeCode ?? 0, reason: info.reason ?? '' };

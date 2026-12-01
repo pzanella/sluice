@@ -11,8 +11,22 @@ export interface FrameFacts {
   mediaUs?: number;
 }
 
-/** A `moof` box: the sync flag of the first sample of the first `traf`. Null if the flags are not there. */
+/** Boxes that can come before `moof` in a CMAF fragment. */
+const BEFORE_MOOF = new Set(['styp', 'prft', 'emsg', 'sidx']);
+
+/** A `moof` box, after the boxes that can come before it: the sync flag of the first sample of the first `traf`. Null if the flags are not there. */
 function cmafKey(data: Uint8Array): boolean | null {
+  for (let at = 0; at + 8 <= data.length; ) {
+    const size = ((data[at] as number) * 2 ** 24) + (((data[at + 1] as number) << 16) | ((data[at + 2] as number) << 8) | (data[at + 3] as number));
+    const type = String.fromCharCode(data[at + 4] as number, data[at + 5] as number, data[at + 6] as number, data[at + 7] as number);
+    if (type === 'moof') return moofKey(data.subarray(at));
+    if (!BEFORE_MOOF.has(type) || size < 8) return null;
+    at += size;
+  }
+  return null;
+}
+
+function moofKey(data: Uint8Array): boolean | null {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const u32 = (at: number): number => (at + 4 <= data.length ? view.getUint32(at) : -1);
   const type = (at: number): string => String.fromCharCode(data[at + 4] ?? 0, data[at + 5] ?? 0, data[at + 6] ?? 0, data[at + 7] ?? 0);

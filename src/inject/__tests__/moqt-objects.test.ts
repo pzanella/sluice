@@ -213,9 +213,9 @@ describe('vi64', () => {
 });
 
 describe('readSubgroupStart', () => {
-  it('reads the track alias and group of a draft 18 subgroup header, and nothing of another stream', () => {
-    // 0x54: explicit subgroup, first object. Alias 104, group 4, subgroup 0, priority 0x80.
-    expect(readSubgroupStart(Uint8Array.from([0x54, 0x68, 0x04, 0x00, 0x80, 0x00]), 18)).toEqual({ trackAlias: 104, group: 4 });
+  it('reads the track alias, group and first payload of a draft 18 subgroup stream, and nothing of another stream', () => {
+    // 0x54: explicit subgroup, first object. Alias 104, group 4, subgroup 0, priority 0x80. Object 0, length 3, payload.
+    expect(readSubgroupStart(Uint8Array.from([0x54, 0x68, 0x04, 0x00, 0x80, 0x00, 0x03, 7, 8]), 18)).toEqual({ trackAlias: 104, group: 4, payload: Uint8Array.from([7, 8]) });
     // A fetch stream (type 0x05) and a header that is not whole.
     expect(readSubgroupStart(Uint8Array.from([0x05, 0x04, 0x1f]), 18)).toBeNull();
     expect(readSubgroupStart(Uint8Array.from([0x54, 0x68]), 18)).toBeNull();

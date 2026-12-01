@@ -90,3 +90,22 @@ describe('catalog', () => {
     expect(tracker.frameFacts({ broadcast: 'other', name: '2.avc3' }, frame).key).toBeUndefined();
   });
 });
+
+describe('CMAF fragment that starts with styp', () => {
+  const box = (type: string, body: number[]): number[] => {
+    const size = 8 + body.length;
+    return [size >>> 24, (size >> 16) & 0xff, (size >> 8) & 0xff, size & 0xff, ...Array.from(type, (c) => c.charCodeAt(0)), ...body];
+  };
+  const u32 = (n: number): number[] => [n >>> 24, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
+  // trun flags 0x000205: data offset, first sample flags, sample sizes. tfhd flags 0x020020: default base is moof, default flags.
+  const fragment = (firstFlags: number): Uint8Array => {
+    const tfhd = box('tfhd', [...u32(0x020020), ...u32(1), ...u32(0x01010000)]);
+    const trun = box('trun', [...u32(0x000205), ...u32(1), ...u32(0), ...u32(firstFlags), ...u32(10)]);
+    return Uint8Array.from([...box('styp', Array.from('cmfscmfs', (c) => c.charCodeAt(0))), ...box('moof', box('traf', [...tfhd, ...trun])), ...box('mdat', [1, 2])]);
+  };
+
+  it('finds the key frame from the first sample flags, after the styp box', () => {
+    expect(analyzeFrame(fragment(0x02000000), undefined)).toEqual({ key: true });
+    expect(analyzeFrame(fragment(0x01010000), undefined)).toEqual({ key: false });
+  });
+});

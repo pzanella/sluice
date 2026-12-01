@@ -10,8 +10,9 @@ All notable changes to this project are written here. The format follows
 - `pnpm docs:gif` makes the demo GIF of the README from the real panel and the local demo.
 
 ### Fixed
-- A recording of an IETF MoQT session that starts while the session is open now starts at the first subgroup of the current
-  group of each track. Before, it held media from the start of the session, then a hole, so a replay stalled (#17).
+- A recording of an IETF MoQT session that starts while the session is open begins each track at the first new subgroup stream
+  with a key frame. Before, it held media from the start of the session, then a hole, so a replay stalled (#17).
+- Key frames of CMAF fragments that start with a `styp` box are found.
 
 ### Changed
 - The README links to the Chrome Web Store and shows the state of CI.

@@ -200,8 +200,8 @@ files in a stable order with a fixed time, so the same build gives the same zip,
 so a store review can read it. A version tag builds the zip in CI and attaches it to a GitHub release; the upload to the store
 stays a step of the maintainer.
 
-**ADR-62 — An IETF recording starts at the start of a group.** In IETF MoQT a group is many subgroup streams and only its first
-one has a key frame, and a group can last tens of seconds. So while a session is open, Sluice keeps the media of the current
-group of each track (up to 24 MiB for all sessions) and not in the start of the session. A recording that starts in the middle
-of a group then has that group from its first subgroup, with no hole. A group larger than that is not kept, and the recording
-starts at the next group of that track. A catalog track and a fetch stream stay in the start of the session.
+**ADR-62 — An IETF recording starts each track where a player can start.** In IETF MoQT a group is many subgroup streams, and a
+group can last tens of seconds. A recording that starts in the middle of a session begins each track at the first new subgroup
+stream whose first frame is a key frame (read from the CMAF `moof`, or from the H.264 or H.265 bytes), so it holds what came
+after Start and nothing before it. When the frames of a track do not say, it begins at the next group. Subgroup streams are
+media, so they are never in the start of the session; a catalog track and a fetch stream are.
