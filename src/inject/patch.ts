@@ -198,6 +198,7 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
           const track = tracker.nameOf(unit.moqt.trackAlias);
           if (track !== undefined) unit.moqt.track = track;
         }
+        if (unit.moqt && !unit.bypass) tracker.object(unit.moqt, unit.payload);
       }
       return units;
     };
@@ -212,7 +213,12 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
         emit((events) => events.moqCatalog?.(session, broadcast, json));
       });
     }
-    else if (version.draft !== null && OBJECT_DRAFTS.has(version.draft)) session.ietf = createIetfTracker(version.draft);
+    else if (version.draft !== null && OBJECT_DRAFTS.has(version.draft)) {
+      session.ietf = createIetfTracker(version.draft, undefined, (namespace, json) => {
+        session.catalogs = { ...session.catalogs, [namespace]: json };
+        emit((events) => events.moqCatalog?.(session, namespace, json));
+      });
+    }
     session.readSetup = null;
     if (config.log.session) log(`session #${session.id} is MoQT ${version.draft === null ? 'final' : `draft ${version.draft}`}`);
     emit((events) => events.moqtVersion?.(session));

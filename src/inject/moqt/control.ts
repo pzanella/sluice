@@ -1,12 +1,15 @@
 // Track names for IETF MoQT, drafts 7 to 23 (ADR-45). Objects carry only a track alias. SUBSCRIBE gives the name, and the alias
 // comes in SUBSCRIBE (drafts 7 to 11), in SUBSCRIBE_OK with the request ID (12 to 16), or in SUBSCRIBE_OK on the same request
 // stream (17 and later). Layouts checked with the MIT test vectors in the fixtures (see THIRD_PARTY_NOTICES.md).
+import { parseCatalog } from '../../shared/catalog';
 import type { FetchRequest } from './fetch';
-import { readVi64 } from './objects';
+import { readVi64, type MoqtObjectInfo } from './objects';
 import { readVarint } from './version';
 
 const SUBSCRIBE = 0x03;
 const SUBSCRIBE_OK = 0x04;
+/** A catalog larger than this is not read. */
+const MAX_CATALOG_BYTES = 256 * 1024;
 const FETCH = 0x16;
 const STANDALONE_FETCH = 0x1;
 /** Draft 18, 10.2: the parameters that can come before GROUP_ORDER, and how each value is written. */
@@ -41,6 +44,8 @@ export interface IetfTracker {
   nameOf(alias: number): string | undefined;
   /** What a FETCH of the app asked for, by its request ID: the objects of a fetch stream carry only this ID. */
   fetchOf(requestId: number): FetchRequest | undefined;
+  /** A whole object that the app got. A JSON object of a track whose name has `catalog` in it is the catalog of its namespace. */
+  object(info: MoqtObjectInfo, payload: Uint8Array): void;
 }
 
 const decoder = new TextDecoder();
@@ -55,7 +60,8 @@ export interface ControlMessage {
   fields: Record<string, number | string | string[]>;
 }
 
-export function createIetfTracker(draft: number, onMessage?: (message: ControlMessage) => void): IetfTracker {
+/** `onCatalog` gets each new catalog, with its namespace joined by `/`. */
+export function createIetfTracker(draft: number, onMessage?: (message: ControlMessage) => void, onCatalog?: (namespace: string, json: string) => void): IetfTracker {
   const readInt: ReadInt = draft >= 17 ? readVi64 : readVarint;
   const readLength: ReadInt =
     draft >= 11 && draft <= 22
@@ -67,6 +73,9 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
   /** Track names of SUBSCRIBE by request ID, for a FETCH that joins a subscription. */
   const subscribed = new Map<number, string>();
   const fetches = new Map<number, FetchRequest>();
+  /** The namespace of each track name that the app asked for. */
+  const namespaces = new Map<string, string>();
+  const lastCatalog = new Map<string, string>();
   const buffers = new Map<string, Uint8Array>();
   const stopped = new Set<string>();
 
@@ -115,6 +124,7 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
     const name = readText(body, at);
     if (!name) return fields;
     fields.track_name = name.value;
+    if (namespaces.size < MAX_NAMES || namespaces.has(name.value)) namespaces.set(name.value, namespace.join('/'));
     remember(subscribed, first.value, name.value);
     if (alias !== null) remember(names, alias, name.value);
     else if (draft >= 17) remember(byStream, streamId, name.value);
@@ -185,6 +195,7 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
       fields.track_namespace = track.namespace;
       fields.track_name = track.name;
       found.track = track.name;
+      if (namespaces.size < MAX_NAMES || namespaces.has(track.name)) namespaces.set(track.name, track.namespace.join('/'));
       at = track.next;
       // Start and End Location: two numbers each. Draft 11 has the same four numbers with other names.
       for (let i = 0; i < 4 && at <= body.length; i++) at = readInt(body, at)?.next ?? body.length + 1;
@@ -255,5 +266,15 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
     received: (streamId, data) => feed(`in ${streamId}`, streamId, data, false),
     nameOf: (alias) => names.get(alias),
     fetchOf: (requestId) => fetches.get(requestId),
+    object(info, payload) {
+      const track = info.track;
+      if (!onCatalog || track === undefined || !track.includes('catalog') || payload[0] !== 0x7b || payload.length > MAX_CATALOG_BYTES) return;
+      const namespace = namespaces.get(track) ?? '';
+      const json = decoder.decode(payload);
+      if (lastCatalog.get(namespace) === json || !parseCatalog(json)) return;
+      if (lastCatalog.size >= MAX_NAMES && !lastCatalog.has(namespace)) return;
+      lastCatalog.set(namespace, json);
+      onCatalog(namespace, json);
+    },
   };
 }

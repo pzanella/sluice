@@ -13,6 +13,9 @@ All notable changes to this project are written here. The format follows
 - Fetch streams (drafts 11 to 18) are cut into objects: the Monitor, a recording and the `.moqtrace` export now have their
   objects, with the track of their FETCH (#15).
 
+- The Tracks view reads the catalog of IETF MoQT sessions: a JSON object on a track with `catalog` in its name, from a subgroup
+  stream or a FETCH. The catalog parser also reads the `tracks` list shape (#16).
+
 ### Changed
 - The README links to the Chrome Web Store and shows the state of CI.
 - The README opens with a demo GIF and a short "Why Sluice", and has a table of what each part was tested with.
