@@ -1,18 +1,20 @@
-// Cuts a fetch stream (FETCH_HEADER, type 0x05) into objects, drafts 11 to 18 (ADR-21). Layouts read from the draft texts on
+// Cuts a fetch stream (FETCH_HEADER, type 0x05) into objects, drafts 11 to 23 (ADR-21). Layouts read from the draft texts on
 // 2026-12-01: up to draft 14 each object has all its fields. Draft 15 adds a flags byte, so a field can come from the object
 // before. Draft 16 makes the flags a varint and adds End of Range values. Draft 18 writes the group and the object as deltas.
+// Draft 20 adds End of Timed-Out Range. Draft 23 adds End of Gone Range, End of Group and End of Track, and changes two deltas:
+// an object delta with no group delta adds 2, and an End of Range has its own rules.
 // When a rule drops or changes an object, the next one is written again with all its fields, so the app reads the right IDs.
 import { MAX_EDITED_BYTES } from '../bytes';
 import { createSubgroupFramer, join, readVi64, writeQuicVarint, writeVi64, type MoqtObjectInfo, type ObjectFramer, type ObjectUnit } from './objects';
 import { readVarint as readQuicVarint } from './version';
 
 export const FETCH_HEADER = 0x05;
-export const FETCH_DRAFTS: ReadonlySet<number> = new Set([11, 12, 13, 14, 15, 16, 17, 18]);
+export const FETCH_DRAFTS: ReadonlySet<number> = new Set([11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]);
 
 /** What the FETCH message of the app said, by its request ID. */
 export interface FetchRequest {
   track?: string;
-  /** Draft 18: groups come in descending order, so a group delta goes down. */
+  /** Drafts 18 and later: groups come in descending order, so a group delta goes down. */
   descending?: boolean;
 }
 export type FetchLookup = (requestId: number) => FetchRequest | undefined;
@@ -30,6 +32,20 @@ const PROPERTIES_PRESENT = 0x20;
 const DATAGRAM = 0x40;
 const END_OF_NON_EXISTENT_RANGE = 0x8c;
 const END_OF_UNKNOWN_RANGE = 0x10c;
+const END_OF_TIMED_OUT_RANGE = 0x20c;
+const END_OF_GONE_RANGE = 0x40c;
+const END_OF_GROUP = 0x80;
+const END_OF_TRACK = 0x81;
+
+/** The flags values of 128 or more that a draft knows. */
+function indicators(draft: number): ReadonlySet<number> {
+  const out = [END_OF_NON_EXISTENT_RANGE, END_OF_UNKNOWN_RANGE];
+  if (draft >= 20) out.push(END_OF_TIMED_OUT_RANGE);
+  if (draft >= 23) out.push(END_OF_GONE_RANGE, END_OF_GROUP, END_OF_TRACK);
+  return new Set(out);
+}
+/** Draft 23: after End of Track the prior object ID is 2^64-1, so no object can follow it in the same way. */
+const AFTER_TRACK = 2 ** 64 - 1;
 
 /** The fields that an object can take from the object before it. */
 interface Prior {
@@ -53,8 +69,10 @@ interface Parsed {
   priority: number | null;
   /** The length field and the bytes of the properties, or null when the object has none. */
   properties: Uint8Array | null;
-  /** End of Range (drafts 16 and later): the flags value. It has no payload. */
+  /** End of Range (drafts 16 and later), End of Group or End of Track (23): the flags value. It has no payload. */
   range: number | null;
+  /** End of Group or End of Track: no fields, and the IDs before it stay. */
+  marker: boolean;
   /** True when the object has no payload for rules: an object status, an empty object or an End of Range. */
   bypass: boolean;
   /** Where the payload length field starts, where the payload starts, and the end of the object. */
@@ -67,6 +85,8 @@ interface Parsed {
 export function createFetchFramer(draft: number, lookup?: FetchLookup): ObjectFramer {
   const read: ReadInt = draft >= 17 ? readVi64 : readQuicVarint;
   const write = draft >= 17 ? writeVi64 : writeQuicVarint;
+  const known = indicators(draft);
+  const descending = (): boolean => lookup?.(requestId as number)?.descending ?? false;
   let buffer = new Uint8Array(4096);
   let start = 0;
   let end = 0;
@@ -140,7 +160,7 @@ export function createFetchFramer(draft: number, lookup?: FetchLookup): ObjectFr
   };
 
   /** The payload length, the status (draft 15 and before, when the length is 0) and the payload. */
-  const finish = (data: Uint8Array, at: number, fields: Omit<Parsed, 'bypass' | 'lengthAt' | 'payloadAt' | 'end'>, status: boolean): Parsed | 'more' | 'no' => {
+  const finish = (data: Uint8Array, at: number, fields: Omit<Parsed, 'bypass' | 'lengthAt' | 'payloadAt' | 'end' | 'marker'>, status: boolean): Parsed | 'more' | 'no' => {
     if (at > data.length) {
       needed = at;
       return 'more';
@@ -159,7 +179,7 @@ export function createFetchFramer(draft: number, lookup?: FetchLookup): ObjectFr
       needed = total;
       return 'more';
     }
-    return { ...fields, bypass: length.value === 0, lengthAt: at, payloadAt, end: total };
+    return { ...fields, marker: false, bypass: length.value === 0, lengthAt: at, payloadAt, end: total };
   };
 
   /** Drafts 15 to 18: flags, then only the fields that the flags ask for. */
@@ -177,20 +197,26 @@ export function createFetchFramer(draft: number, lookup?: FetchLookup): ObjectFr
       if (!field) return 'more';
       flags = field.value;
       at = field.next;
-      if (flags >= 128 && flags !== END_OF_NON_EXISTENT_RANGE && flags !== END_OF_UNKNOWN_RANGE) return 'no';
+      if (flags >= 128 && !known.has(flags)) return 'no';
     }
     const range = flags >= 128 ? flags : null;
+    if (flags === END_OF_GROUP || flags === END_OF_TRACK) {
+      const object = flags === END_OF_TRACK ? AFTER_TRACK : (prior?.object ?? 0);
+      return { group: prior?.group ?? 0, object, subgroup: null, priority: null, properties: null, range, marker: true, bypass: true, lengthAt: at, payloadAt: at, end: at };
+    }
+    // Draft 23: an End of Range moves by the group delta itself, not by one more.
+    const range23 = range !== null && draft >= 23;
     let group: number;
-    let groupField = false;
+    let groupDelta: number | null = null;
     if (flags & GROUP_PRESENT) {
       const field = read(data, at);
       if (!field) return 'more';
       if (!safe(field.value)) return 'no';
       at = field.next;
-      groupField = true;
+      groupDelta = field.value;
+      const step = range23 ? field.value : field.value + 1;
       if (draft < 18 || !prior) group = field.value;
-      else if (lookup?.(requestId as number)?.descending) group = prior.group - field.value - 1;
-      else group = prior.group + field.value + 1;
+      else group = descending() ? prior.group - step : prior.group + step;
       if (group < 0 || !safe(group)) return 'no';
     } else if (prior) group = prior.group;
     else return 'no';
@@ -214,11 +240,14 @@ export function createFetchFramer(draft: number, lookup?: FetchLookup): ObjectFr
       const field = read(data, at);
       if (!field) return 'more';
       at = field.next;
-      object = draft < 18 || groupField || !prior ? field.value : prior.object + field.value;
+      if (draft < 18 || !prior) object = field.value;
+      else if (range23) object = groupDelta === 0 ? prior.object + field.value + 1 : field.value;
+      else if (groupDelta !== null) object = field.value;
+      else object = prior.object + field.value + (draft >= 23 ? 2 : 0);
     } else if (prior) object = prior.object + 1;
     else return 'no';
     if (!safe(object)) return 'no';
-    if (range !== null) return { group, object, subgroup: null, priority: null, properties: null, range, bypass: true, lengthAt: at, payloadAt: at, end: at };
+    if (range !== null) return { group, object, subgroup: null, priority: null, properties: null, range, marker: false, bypass: true, lengthAt: at, payloadAt: at, end: at };
     let priority: number | null;
     if (flags & PRIORITY_PRESENT) {
       const byte = data[at];
@@ -247,22 +276,38 @@ export function createFetchFramer(draft: number, lookup?: FetchLookup): ObjectFr
     if (draft <= 14) {
       return join([write(parsed.group), write(parsed.subgroup ?? 0), write(parsed.object), Uint8Array.of(parsed.priority ?? 0), parsed.properties ?? Uint8Array.of(0), tail]);
     }
+    if (parsed.marker) return write(parsed.range as number);
     let flags = parsed.range ?? PRIORITY_PRESENT | OBJECT_PRESENT;
     let groupBytes: Uint8Array = EMPTY;
-    let objectValue = parsed.object;
+    let objectBytes: Uint8Array | null;
+    if (parsed.range !== null && draft >= 23 && before !== null) {
+      // Draft 23, End of Range: the group moves by the delta. With no move, the object is a delta plus one; else it is absolute.
+      const delta = descending() ? before.group - parsed.group : parsed.group - before.group;
+      const object = delta === 0 ? parsed.object - before.object - 1 : parsed.object;
+      if (delta < 0 || object < 0) return null;
+      return join([write(flags), write(delta), write(object)]);
+    }
     if (draft >= 18 && before !== null && before.group === parsed.group) {
-      // Draft 18: a group field always moves to another group, so the same group has no group field and an object delta.
+      // A group field always moves to another group, so the same group has no group field and an object delta.
       if (parsed.range !== null) return null;
-      objectValue = parsed.object - before.object;
+      const next = before.object + 1;
+      if (draft >= 23 && parsed.object === next) {
+        // Draft 23: with no object field the object is the next one, and a delta adds 2.
+        flags &= ~OBJECT_PRESENT;
+        objectBytes = EMPTY;
+      } else {
+        const delta = parsed.object - before.object - (draft >= 23 ? 2 : 0);
+        if (delta < 0) return null;
+        objectBytes = write(delta);
+      }
     } else {
-      const descending = lookup?.(requestId as number)?.descending ?? false;
-      const delta = draft < 18 || before === null ? parsed.group : descending ? before.group - parsed.group - 1 : parsed.group - before.group - 1;
+      const delta = draft < 18 || before === null ? parsed.group : descending() ? before.group - parsed.group - 1 : parsed.group - before.group - 1;
       if (delta < 0) return null;
       groupBytes = write(delta);
       flags |= GROUP_PRESENT;
+      objectBytes = write(parsed.object);
     }
-    if (objectValue < 0) return null;
-    if (parsed.range !== null) return join([write(flags), groupBytes, write(objectValue)]);
+    if (parsed.range !== null) return join([write(flags), groupBytes, objectBytes]);
     let subgroupBytes: Uint8Array = EMPTY;
     if (parsed.subgroup === null) flags |= DATAGRAM;
     else {
@@ -271,7 +316,7 @@ export function createFetchFramer(draft: number, lookup?: FetchLookup): ObjectFr
     }
     if (parsed.properties) flags |= PROPERTIES_PRESENT;
     const flagBytes = draft === 15 ? Uint8Array.of(flags) : write(flags);
-    return join([flagBytes, groupBytes, subgroupBytes, write(objectValue), Uint8Array.of(parsed.priority ?? 0), parsed.properties ?? EMPTY, tail]);
+    return join([flagBytes, groupBytes, subgroupBytes, objectBytes, Uint8Array.of(parsed.priority ?? 0), parsed.properties ?? EMPTY, tail]);
   };
 
   const parseObject = (units: ObjectUnit[]): 'next' | 'more' | 'no' => {
@@ -304,7 +349,7 @@ export function createFetchFramer(draft: number, lookup?: FetchLookup): ObjectFr
       const same = parsed.bypass || final === payload;
       let bytes: Uint8Array | null;
       // Up to draft 14 an object never refers to the one before, so only its own payload can change its bytes.
-      if (same && (draft <= 14 || samePrior(renderedPrior, priorBefore))) bytes = original;
+      if (parsed.marker || (same && (draft <= 14 || samePrior(renderedPrior, priorBefore)))) bytes = original;
       else if (parsed.bypass && parsed.range === null) {
         // An object status or an empty object: the fields again, then its length and status as they are.
         const head = encode(parsed, EMPTY, renderedPrior);
@@ -313,8 +358,8 @@ export function createFetchFramer(draft: number, lookup?: FetchLookup): ObjectFr
       // The deltas cannot say it (an order that the text forbids): the fields as they came.
       if (!bytes) bytes = same ? original : join([original.subarray(0, parsed.lengthAt), write((final as Uint8Array).length), final as Uint8Array]);
       renderedPrior = {
-        group: parsed.group,
-        object: parsed.object,
+        group: parsed.marker ? (renderedPrior?.group ?? parsed.group) : parsed.group,
+        object: parsed.range === END_OF_GROUP ? (renderedPrior?.object ?? parsed.object) : parsed.object,
         subgroup: parsed.subgroup ?? renderedPrior?.subgroup ?? null,
         priority: parsed.priority ?? renderedPrior?.priority ?? null,
       };
