@@ -356,7 +356,10 @@ export class PanelStore {
     const frame = this.frames.get(key);
     if (frame) frame.gone = true;
     for (const session of this.sessions.values()) {
-      if (session.documentId === key && !session.closed) session.closed = { closeCode: null, reason };
+      if (session.documentId === key && !session.closed) {
+        session.closed = { closeCode: null, reason };
+        session.closedAt = Date.now();
+      }
     }
     for (const [holdKey, row] of this.holds) if (row.frameKey === key) this.holds.delete(holdKey);
   }

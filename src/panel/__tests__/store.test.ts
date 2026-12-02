@@ -530,3 +530,15 @@ describe('open and close times of a session', () => {
     expect(typeof session?.closedAt).toBe('number');
   });
 });
+
+describe('sessions of a worker that ended', () => {
+  it('close with the time, so they go to the earlier sessions', () => {
+    const store = new PanelStore();
+    const worker = (message: RuntimeMessage): PanelMessage => frameMessage({ v: 1, type: 'worker-message', id: 1, payload: { workerId: 1, url: 'https://a.test/w.js', message } } as RuntimeMessage);
+    store.handle(worker({ v: 1, type: 'session-open', id: 1, payload: { sessionId: 1, url: 'https://a.test/wt', createdAt: 1 } }));
+    store.handle(frameMessage({ v: 1, type: 'worker-gone', id: 2, payload: { workerId: 1 } } as RuntimeMessage));
+    const session = [...store.sessions.values()][0];
+    expect(session?.closed?.reason).toBe('The worker ended.');
+    expect(typeof session?.closedAt).toBe('number');
+  });
+});
