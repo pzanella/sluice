@@ -9,7 +9,12 @@ import { readVarint } from './moqt/version';
 function matchScore(recorded: Request, now: Request): number {
   if (recorded.type !== now.type) return 0;
   if (recorded.names !== null || now.names !== null) return recorded.names === now.names ? 3 : 0;
-  if (recorded.text !== '' || now.text !== '') return recorded.text === now.text ? 2 : 0;
+  if (recorded.text !== '' || now.text !== '') {
+    if (recorded.text === now.text) return 2;
+    // IETF drafts up to 16 use one control stream: the recording has the first bytes the app wrote on it, the setup and the
+    // requests after it, while the app has written only its setup so far.
+    return now.text !== '' && recorded.text.startsWith(`${now.text} `) ? 1.5 : 0;
+  }
   return 1;
 }
 

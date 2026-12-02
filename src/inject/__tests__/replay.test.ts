@@ -668,3 +668,39 @@ describe('a replay is not recorded', () => {
     wt.close();
   });
 });
+
+describe('a replay of an IETF session with one control stream', () => {
+  const env = { setTimeout: (run: () => void, ms: number) => setTimeout(run, ms), clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id), now: () => Date.now() };
+  const b64 = (bytes: number[]): string => btoa(String.fromCharCode(...bytes));
+  const message = (type: number, body: string): number[] => [type, 0, body.length, ...Array.from(body, (c) => c.charCodeAt(0))];
+  const setup = message(0x20, 'client-setup-app');
+  // The recording keeps the first bytes the app wrote: the setup, then the SUBSCRIBE messages after it.
+  const trace: TraceFile = {
+    format: 'sluice-trace',
+    version: 1,
+    url: 'https://relay.test/',
+    close: null,
+    events: [
+      { t: 0, kind: 'bidi', streamId: 1, origin: 'local', data: null, fin: false, sent: b64([...setup, ...message(0x03, 'ns video')]) },
+      { t: 1, kind: 'bidi', streamId: 1, origin: 'local', data: b64(message(0x21, 'server-setup')), fin: false },
+    ],
+  };
+
+  it('answers the setup of the app with the recorded server setup', async () => {
+    const session = createReplaySession(trace, env);
+    const stream = session.createBidirectionalStream();
+    const writer = stream.writable.getWriter();
+    await writer.write(Uint8Array.from(setup));
+    const { value } = await stream.readable.getReader().read();
+    expect([...(value as Uint8Array)]).toEqual(message(0x21, 'server-setup'));
+  });
+
+  it('does not answer a setup with other text', async () => {
+    const session = createReplaySession(trace, env);
+    const stream = session.createBidirectionalStream();
+    const writer = stream.writable.getWriter();
+    await writer.write(Uint8Array.from(message(0x20, 'another-app')));
+    const read = stream.readable.getReader().read();
+    expect(await Promise.race([read.then(() => 'data'), new Promise((resolve) => setTimeout(() => resolve('none'), 700))])).toBe('none');
+  });
+});
