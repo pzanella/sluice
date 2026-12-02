@@ -636,3 +636,15 @@ describe('summary of a track named late (IETF)', () => {
     expect(tracks.map((t) => [t.name, t.frames, t.keyframes, t.bytes, t.groups, t.firstGroup])).toEqual([['video', 2, 1, 30, 2, 7]]);
   });
 });
+
+describe('summary of a track named after its only frame (IETF)', () => {
+  it('takes the name that the session knows at the stop', () => {
+    const session = { id: 1, url: 'https://x/', startedAt: 0 };
+    const recorder = createRecorder(() => 0);
+    recorder.start();
+    recorder.add(session, { kind: 'uni', streamId: 2, origin: 'remote', data: new Uint8Array(4), fin: true });
+    recorder.note(1, { kind: 'uni', streamId: 2, origin: 'remote' }, { trackAlias: 0, group: 0 }, 1312);
+    const tracks = recorder.stop((sessionId, alias) => (sessionId === 1 && alias === 0 ? '0.mp4' : undefined)).sessions[0]?.summary?.tracks ?? [];
+    expect(tracks.map((t) => [t.name, t.frames, t.bytes])).toEqual([['0.mp4', 1, 1312]]);
+  });
+});

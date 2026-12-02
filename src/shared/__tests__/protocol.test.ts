@@ -301,3 +301,13 @@ describe('connection messages (ADR-41)', () => {
     expect(parseRuntimeMessage(message).ok).toBe(true);
   });
 });
+
+describe('moq-track-name', () => {
+  it('passes with a session, an alias and a name, and fails without a whole number for the alias', () => {
+    const message = { v: 1, type: 'moq-track-name', id: 1, payload: { sessionId: 1, alias: 0, name: '0.mp4' } };
+    expect(parseRuntimeMessage(message).ok).toBe(true);
+    expect(parseRuntimeMessage({ ...message, payload: { ...message.payload, alias: -1 } }).ok).toBe(false);
+    expect(parseRuntimeMessage({ ...message, payload: { ...message.payload, name: 7 } }).ok).toBe(false);
+    expect(parseRuntimeMessage({ ...message, payload: { ...message.payload, extra: 1 } }).ok).toBe(false);
+  });
+});

@@ -76,6 +76,8 @@ export interface RuntimeEvents {
   replayEnded(url: string): void;
   moqtVersion(session: SessionInfo): void;
   moqCatalog(session: SessionInfo, broadcast: string, json: string): void;
+  /** IETF MoQT: a track alias got its name, maybe after its first objects. */
+  moqTrackName(session: SessionInfo, alias: number, name: string): void;
   /** A rule or the panel stalled, closed or reset something. `streamId` for a reset. */
   connectionAction(session: SessionInfo, action: ConnectionAction, streamId: number | null): void;
 }
@@ -210,7 +212,10 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
         emit((events) => events.moqCatalog?.(session, broadcast, json));
       });
     }
-    else if (version.draft !== null && OBJECT_DRAFTS.has(version.draft)) session.ietf = createIetfTracker(version.draft);
+    else if (version.draft !== null && OBJECT_DRAFTS.has(version.draft)) {
+      session.ietf = createIetfTracker(version.draft);
+      session.ietf.onName((alias, name) => emit((events) => events.moqTrackName?.(session, alias, name)));
+    }
     session.readSetup = null;
     if (config.log.session) log(`session #${session.id} is MoQT ${version.draft === null ? 'final' : `draft ${version.draft}`}`);
     emit((events) => events.moqtVersion?.(session));
@@ -720,7 +725,8 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
     setHolding: holds.setActive,
     announceHolds: holds.announceAll,
     startRecording: () => recorder.start(),
-    stopRecording: () => recorder.stop(),
+    // A track named after the recording counted its objects keeps its name in the summary.
+    stopRecording: () => recorder.stop((sessionId, alias) => sessions.get(sessionId)?.ietf?.nameOf(alias)),
     armReplay(trace, options = { end: 'hold', overlay: true }) {
       armed = trace ? { trace, ...options, played: false } : null;
       if (!trace) for (const replay of [...playingNow]) replay.close({ closeCode: 0, reason: 'Sluice stopped the replay' });

@@ -380,6 +380,13 @@ export class PanelStore {
         this.version++;
         return;
       }
+      case 'moq-track-name': {
+        // Frames that came before their alias had a name show under it now.
+        const session = this.session(frame, inner.payload.sessionId);
+        if (session) this.renameTrack(session, `alias ${inner.payload.alias}`, inner.payload.name);
+        this.version++;
+        return;
+      }
       case 'moq-catalog': {
         const session = this.session(frame, inner.payload.sessionId);
         const renditions = parseCatalog(inner.payload.json);

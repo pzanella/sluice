@@ -213,6 +213,7 @@ export type RuntimeReport =
   | Envelope<'playback', PlaybackReport>
   /** `draft` null: the final version. */
   | Envelope<'moq-catalog', { sessionId: number; broadcast: string; json: string }>
+  | Envelope<'moq-track-name', { sessionId: number; alias: number; name: string }>
   /** A rule or the panel stalled, closed or reset something (ADR-41). */
   | Envelope<'connection-event', { sessionId: number; action: ConnectionAction; streamId: number | null; at: number }>
   | Envelope<'moqt-version', { sessionId: number; draft: number | null; source: 'protocol' | 'setup'; lite?: number }>;
@@ -692,6 +693,14 @@ function runtimeReport(check: Check, value: unknown, path: string): RuntimeRepor
       const broadcast = check.string(raw.broadcast, `${at}.broadcast`, PROTOCOL_LIMITS.url);
       const json = check.string(raw.json, `${at}.json`, 256 * 1024);
       return sessionId === undefined || broadcast === undefined || json === undefined ? undefined : { v, type: head.type, id, payload: { sessionId, broadcast, json } };
+    }
+    case 'moq-track-name': {
+      const raw = check.object(head.payload, at, ['sessionId', 'alias', 'name']);
+      if (!raw) return undefined;
+      const sessionId = check.integer(raw.sessionId, `${at}.sessionId`);
+      const alias = check.integer(raw.alias, `${at}.alias`);
+      const name = check.string(raw.name, `${at}.name`, PROTOCOL_LIMITS.url);
+      return sessionId === undefined || alias === undefined || name === undefined ? undefined : { v, type: head.type, id, payload: { sessionId, alias, name } };
     }
     case 'moqt-version': {
       const raw = check.object(head.payload, at, ['sessionId', 'draft', 'source', 'lite']);

@@ -52,3 +52,18 @@ describe('IETF track names', () => {
   });
 
 });
+
+describe('IETF track names that come late', () => {
+  it('draft 16: tells when an alias gets its name, once', () => {
+    const subscribe = vectors(16, 'subscribe')[0];
+    const ok = vectors(16, 'subscribe-ok').find((vector) => vector.decoded.request_id === subscribe?.decoded.request_id) ?? vectors(16, 'subscribe-ok')[0];
+    if (!subscribe || !ok) throw new Error('no vectors for draft 16');
+    const tracker = createIetfTracker(16);
+    const named: [number, string][] = [];
+    tracker.onName((alias, name) => named.push([alias, name]));
+    tracker.sent(4, bytes(subscribe.hex));
+    tracker.received(4, bytes(ok.hex));
+    tracker.received(8, bytes(ok.hex));
+    expect(named).toEqual([[Number(ok.decoded.track_alias), subscribe.decoded.track_name]]);
+  });
+});

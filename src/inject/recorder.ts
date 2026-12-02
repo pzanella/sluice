@@ -54,7 +54,8 @@ interface Recorder {
   sent(sessionId: number, streamId: number, data: Uint8Array): void;
   /** Counts one object for the summary of the recording, if its stream is in the recording. */
   note(sessionId: number, stream: { kind: string; streamId: number | null; origin: string }, object: NotedObject, bytes: number): void;
-  stop(): Recording;
+  /** `nameOf` gives the name of a track alias of a session, for tracks that got their name after their objects. */
+  stop(nameOf?: (sessionId: number, alias: number) => string | undefined): Recording;
 }
 
 /** The start of each open session is always kept, as an app cannot play from the middle: it needs the setup and the answers to its first requests (ADR-34). */
@@ -227,15 +228,23 @@ export function createRecorder(now: () => number): Recorder {
         row.maxUs = Math.max(row.maxUs, object.mediaUs);
       }
     },
-    stop() {
+    stop(nameOf) {
       on = false;
       const recordedMs = Math.max(0, now() - startedAt);
       // IETF: frames that came before the SUBSCRIBE_OK of their alias were counted as `alias N`: they belong to the named track.
-      for (const tracks of counted.values()) {
+      for (const [sessionId, tracks] of counted) {
         for (const [name, row] of [...tracks]) {
           if (!name.startsWith('alias ')) continue;
           const named = [...tracks].find(([other, c]) => other !== name && !other.startsWith('alias ') && c.alias === row.alias);
-          if (!named) continue;
+          if (!named) {
+            // No frame came with the name, but the session knows it now.
+            const late = nameOf?.(sessionId, row.alias);
+            if (late !== undefined && !tracks.has(late)) {
+              tracks.delete(name);
+              tracks.set(late, row);
+            }
+            continue;
+          }
           const into = named[1];
           for (const group of row.groups) if (into.groups.size < MAX_GROUPS) into.groups.add(group);
           into.firstGroup = Math.min(into.firstGroup, row.firstGroup);

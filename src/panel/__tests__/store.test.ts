@@ -543,3 +543,13 @@ describe('IETF tracks named late, and tracks with no catalog', () => {
     expect(guessKind(undefined)).toBeNull();
   });
 });
+
+describe('moq-track-name', () => {
+  it('names a track whose only frame came before its name', () => {
+    const store = new PanelStore();
+    store.handle(open(1));
+    store.handle(traffic([item({ kind: 'uni', streamId: 2, moqt: { trackAlias: 0, group: 0, subgroup: 0, object: 0 } })]));
+    store.handle(frameMessage({ v: 1, type: 'moq-track-name', id: 1, payload: { sessionId: 1, alias: 0, name: '0.mp4' } }));
+    expect([...(store.sessions.get(sessionKey('d', 1))?.tracks.keys() ?? [])]).toEqual(['0.mp4']);
+  });
+});

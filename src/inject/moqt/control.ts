@@ -21,6 +21,8 @@ export interface IetfTracker {
   received(streamId: number, data: Uint8Array): void;
   /** The name of a track by its alias, once SUBSCRIBE (and its answer) went by. */
   nameOf(alias: number): string | undefined;
+  /** Called each time a track alias gets its name: objects can come before the answer that names their alias. */
+  onName(listener: (alias: number, name: string) => void): void;
 }
 
 const decoder = new TextDecoder();
@@ -47,9 +49,12 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
   const buffers = new Map<string, Uint8Array>();
   const stopped = new Set<string>();
 
+  let nameListener: ((alias: number, name: string) => void) | null = null;
   const remember = (map: Map<number, string>, key: number, name: string): void => {
     if (map.size >= MAX_NAMES && !map.has(key)) return;
+    const changed = map === names && map.get(key) !== name;
     map.set(key, name);
+    if (changed) nameListener?.(key, name);
   };
 
   const readText = (data: Uint8Array, at: number): { value: string; next: number } | null => {
@@ -150,5 +155,8 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
     sent: (streamId, data) => feed(`out ${streamId}`, streamId, data, true),
     received: (streamId, data) => feed(`in ${streamId}`, streamId, data, false),
     nameOf: (alias) => names.get(alias),
+    onName: (listener) => {
+      nameListener = listener;
+    },
   };
 }
