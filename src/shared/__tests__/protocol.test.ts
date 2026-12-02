@@ -301,3 +301,11 @@ describe('connection messages (ADR-41)', () => {
     expect(parseRuntimeMessage(message).ok).toBe(true);
   });
 });
+
+describe('session-open of a replay', () => {
+  it('passes with replay true, and fails with any other value', () => {
+    const message = { v: 1, type: 'session-open', id: 1, payload: { sessionId: 1, url: 'https://a.test/wt', createdAt: 1, replay: true } };
+    expect(parseRuntimeMessage(message).ok).toBe(true);
+    expect(parseRuntimeMessage({ ...message, payload: { ...message.payload, replay: false } }).ok).toBe(false);
+  });
+});

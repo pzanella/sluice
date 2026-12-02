@@ -4,6 +4,7 @@ import { formatTime, hostAndPath, visible } from './format';
 import { average, avOffsetMs, MONITOR_SECONDS, monitorReport, series, trackChecks, trackHealth, type MonitorEvent, type MonitorThresholds, type MonitorTrack, type TrackHealth } from './monitor';
 import type { SessionRow } from './store';
 import { htmlReport } from './html-report';
+import { EarlierList, isRecent, sessionKind, type EarlierItem } from './earlier';
 import { playbackHealth, playbackSeries, type PlaybackHealth, type PlaybackState } from './playback';
 
 const CHART_SECONDS = 60;
@@ -159,6 +160,69 @@ function PlaybackCard({ state, now }: { state: PlaybackState; now: number }) {
   );
 }
 
+function SessionCard({ session, now, thresholds }: { session: SessionRow; now: number; thresholds: MonitorThresholds }) {
+  const tracks = Array.from(session.monitor.tracks.values());
+  const problems = session.monitor.events.filter((event) => now - event.at < 60_000 && event.track !== null).length;
+  const stalled = session.stalledUntil !== null && session.stalledUntil > now;
+  return (
+    <section key={session.key} class="monitor-session">
+      <header>
+        <h2>{hostAndPath(session.url)}</h2>
+        {session.moqt ? <span class="chip">{session.moqt}</span> : null}
+        <span class={`chip ${session.closed ? '' : 'strong'}`}>{session.closed ? 'closed' : 'open'}</span>
+        {(() => {
+          const kinds = new Map<string, string>();
+          for (const { renditions } of session.catalogs.values()) for (const rendition of renditions) kinds.set(rendition.name, rendition.kind);
+          const pick = (kind: string) => tracks.find((track) => kinds.get(track.name) === kind);
+          const offset = avOffsetMs(pick('video'), pick('audio'));
+          return offset === null ? null : (
+            <span class={`chip ${Math.abs(offset) > 1000 ? 'stall' : ''}`} title="Media time of the last video frame minus the one of the last audio frame">
+              A/V {offset >= 0 ? `video ${offset} ms ahead` : `audio ${-offset} ms ahead`}
+            </span>
+          );
+        })()}
+        {stalled ? <span class="chip stall">stalled, {Math.ceil(((session.stalledUntil ?? 0) - now) / 1000)} s left</span> : null}
+        <span class={`summary ${problems > 0 ? 'bad' : 'good'}`}>{problems > 0 ? `${problems} ${problems === 1 ? 'problem' : 'problems'} in the last minute` : 'No problems in the last minute'}</span>
+        <button type="button" onClick={() => save(session, thresholds)}>
+          Save report
+        </button>
+      </header>
+      {tracks.length > 0 ? (
+        <div class="monitor-table">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Track</th>
+                <th scope="col">State</th>
+                <th scope="col">Bitrate, last {CHART_SECONDS} s</th>
+                <th scope="col">Now</th>
+                <th scope="col">Frames/s</th>
+                <th scope="col">Key every</th>
+                <th scope="col">Gaps</th>
+                <th scope="col">Pauses</th>
+                <th scope="col">Late keys</th>
+                <th scope="col">Lag</th>
+                <th scope="col">Last frame</th>
+                <th scope="col">Checks</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tracks.map((track) => (
+                <TrackRow key={track.name} session={session} track={track} now={now} thresholds={thresholds} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      <h3>Events</h3>
+      <EventList events={session.monitor.events} />
+    </section>
+  );
+}
+
+/** A player that sent no report for this long is not active now. */
+const PLAYER_IDLE_MS = 10_000;
+
 export function MonitorView({
   sessions,
   playback,
@@ -178,6 +242,17 @@ export function MonitorView({
     return () => clearInterval(id);
   }, []);
   const shown = sessions.filter((session) => session.monitor.tracks.size > 0 || session.monitor.events.length > 0);
+  // What runs now, and sessions closed in the last 30 s, come first. Older sessions and players that stopped are short lines below.
+  const active = shown.filter((session) => isRecent(session, now));
+  const activePlayback = playback.filter((state) => now - state.lastAt < PLAYER_IDLE_MS);
+  const earlier: EarlierItem[] = [
+    ...playback
+      .filter((state) => now - state.lastAt >= PLAYER_IDLE_MS)
+      .map((state): EarlierItem => ({ key: `playback ${state.label}`, title: `Playback, ${state.label}`, kind: 'player', openedAt: state.firstAt, closedAt: state.lastAt, render: () => <PlaybackCard state={state} now={now} /> })),
+    ...shown
+      .filter((session) => !isRecent(session, now))
+      .map((session): EarlierItem => ({ key: session.key, title: hostAndPath(session.url), kind: sessionKind(session), openedAt: session.createdAt, closedAt: session.closedAt, render: () => <SessionCard session={session} now={now} thresholds={thresholds} /> })),
+  ].sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
   return (
     <div class="monitor">
       <div class="monitor-settings">
@@ -222,7 +297,7 @@ export function MonitorView({
           Save HTML report
         </button>
       </div>
-      {playback.map((state) => (
+      {activePlayback.map((state) => (
         <PlaybackCard key={state.label} state={state} now={now} />
       ))}
       {shown.length === 0 && playback.length === 0 ? (
@@ -231,65 +306,13 @@ export function MonitorView({
           The Monitor follows MoQ tracks (moq-lite 3 to 6, and IETF drafts 7 to 23) from the first new streams after the panel opens. Playback shows here when the page decodes or plays video.
         </div>
       ) : (
-        shown.map((session) => {
-          const tracks = Array.from(session.monitor.tracks.values());
-          const problems = session.monitor.events.filter((event) => now - event.at < 60_000 && event.track !== null).length;
-          const stalled = session.stalledUntil !== null && session.stalledUntil > now;
-          return (
-            <section key={session.key} class="monitor-session">
-              <header>
-                <h2>{hostAndPath(session.url)}</h2>
-                {session.moqt ? <span class="chip">{session.moqt}</span> : null}
-                <span class={`chip ${session.closed ? '' : 'strong'}`}>{session.closed ? 'closed' : 'open'}</span>
-                {(() => {
-                  const kinds = new Map<string, string>();
-                  for (const { renditions } of session.catalogs.values()) for (const rendition of renditions) kinds.set(rendition.name, rendition.kind);
-                  const pick = (kind: string) => tracks.find((track) => kinds.get(track.name) === kind);
-                  const offset = avOffsetMs(pick('video'), pick('audio'));
-                  return offset === null ? null : (
-                    <span class={`chip ${Math.abs(offset) > 1000 ? 'stall' : ''}`} title="Media time of the last video frame minus the one of the last audio frame">
-                      A/V {offset >= 0 ? `video ${offset} ms ahead` : `audio ${-offset} ms ahead`}
-                    </span>
-                  );
-                })()}
-                {stalled ? <span class="chip stall">stalled, {Math.ceil(((session.stalledUntil ?? 0) - now) / 1000)} s left</span> : null}
-                <span class={`summary ${problems > 0 ? 'bad' : 'good'}`}>{problems > 0 ? `${problems} ${problems === 1 ? 'problem' : 'problems'} in the last minute` : 'No problems in the last minute'}</span>
-                <button type="button" onClick={() => save(session, thresholds)}>
-                  Save report
-                </button>
-              </header>
-              {tracks.length > 0 ? (
-                <div class="monitor-table">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th scope="col">Track</th>
-                        <th scope="col">State</th>
-                        <th scope="col">Bitrate, last {CHART_SECONDS} s</th>
-                        <th scope="col">Now</th>
-                        <th scope="col">Frames/s</th>
-                        <th scope="col">Key every</th>
-                        <th scope="col">Gaps</th>
-                        <th scope="col">Pauses</th>
-                        <th scope="col">Late keys</th>
-                        <th scope="col">Lag</th>
-                        <th scope="col">Last frame</th>
-                        <th scope="col">Checks</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {tracks.map((track) => (
-                        <TrackRow key={track.name} session={session} track={track} now={now} thresholds={thresholds} />
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : null}
-              <h3>Events</h3>
-              <EventList events={session.monitor.events} />
-            </section>
-          );
-        })
+        <>
+          {active.map((session) => (
+            <SessionCard key={session.key} session={session} now={now} thresholds={thresholds} />
+          ))}
+          {active.length === 0 && activePlayback.length === 0 ? <p class="muted">No open session now. Earlier ones are in the list below.</p> : null}
+          <EarlierList label="Earlier sessions" items={earlier} openFirst={active.length === 0 && activePlayback.length === 0} />
+        </>
       )}
       <p class="rules-note">
         Counts come from what reaches the panel: under heavy load it is a sample, and the status bar says how many messages were not shown. The Monitor keeps the last {MONITOR_SECONDS} s. Sizes are

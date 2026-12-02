@@ -109,6 +109,7 @@ export function createChannel(nonce: string, env: ChannelEnv, inWorker = false):
       sessionId: session.id,
       url: env.absoluteUrl(session.url).slice(0, PROTOCOL_LIMITS.url),
       createdAt: session.createdAt,
+      ...(session.replaying ? { replay: true } : {}),
     });
   };
 

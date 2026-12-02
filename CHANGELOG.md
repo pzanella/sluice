@@ -10,6 +10,9 @@ All notable changes to this project are written here. The format follows
 - `pnpm docs:gif` makes the demo GIF of the README from the real panel and the local demo.
 
 ### Changed
+- Monitor and Tracks show in full what runs now: open sessions, sessions closed in the last 30 s, and players that reported in
+  the last 10 s. Older ones are one line each in **Earlier sessions**, with their kind (live, replay, file, player) and when
+  they opened and closed; a line opens to its full card. With nothing active, the newest line starts open.
 - The README links to the Chrome Web Store and shows the state of CI.
 - The README opens with a demo GIF and a short "Why Sluice", and has a table of what each part was tested with.
 

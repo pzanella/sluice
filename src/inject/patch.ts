@@ -27,6 +27,8 @@ export interface SessionInfo {
   createdAt: number;
   /** The protocol that the server chose. */
   protocol?: string;
+  /** A replay of a recording, not the real connection: a new recording must not hold it. */
+  replaying?: boolean;
   /** The MoQ protocol that the page offered, when the server chose none and the version came from the offer. */
   offered?: string;
   /** Absent until it is known. Most sessions are not MoQT. */
@@ -91,8 +93,6 @@ interface InstallOptions {
 }
 
 interface Session extends SessionInfo {
-  /** A session that plays a recording: a new recording must not hold it. */
-  replaying?: boolean;
   budget: DelayBudget;
   startedAt: number;
   /** The first bidi stream of the client, where a draft before 15 gets its SERVER_SETUP. Set once. */
@@ -543,9 +543,8 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
         Reflect.deleteProperty(this, 'createBidirectionalStream');
         if (first) emit((events) => events.replayStarted?.(playing.url));
       }
-      const session: Session = { id: ++sessionSeq, url, createdAt: Date.now(), budget: new DelayBudget(), startedAt: nowMs() };
+      const session: Session = { id: ++sessionSeq, url, createdAt: Date.now(), budget: new DelayBudget(), startedAt: nowMs(), ...(this.#replay ? { replaying: true } : {}) };
       this.#session = session;
-      if (this.#replay) session.replaying = true;
       sessions.set(session.id, session);
       // The close of this class: a replay has its own, and a page that replaces close() later does not change this one.
       const replayNow = this.#replay;

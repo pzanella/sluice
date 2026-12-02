@@ -60,6 +60,10 @@ export interface SessionRow {
   moqt: string;
   /** When the session started, in ms since 1970. Undefined when the panel did not see it start. */
   createdAt?: number;
+  /** When the panel saw it close, in ms since 1970. */
+  closedAt?: number;
+  /** A replay of a recording. */
+  replay?: boolean;
   /** Last catalog of each broadcast. Page data, so only shown as text. */
   catalogs: Map<string, { json: string; renditions: Rendition[] }>;
   tracks: Map<string, TrackRow>;
@@ -402,11 +406,14 @@ export class PanelStore {
         if (inner.type === 'session-open') {
           session.url = inner.payload.url;
           session.createdAt = inner.payload.createdAt;
+          if (inner.payload.replay) session.replay = true;
           // A slow worker can come back after it was taken for gone (ADR-14).
           session.closed = null;
+          delete session.closedAt;
         }
         else if (inner.type === 'session-closed') {
           session.closed = { closeCode: inner.payload.closeCode, reason: inner.payload.reason };
+          session.closedAt ??= Date.now();
           noteClosed(session.monitor, inner.payload.closeCode, inner.payload.reason, inner.payload.at);
           this.version++;
         } else {

@@ -518,3 +518,15 @@ describe('track rows', () => {
     expect(store.sessions.get(sessionKey('d', 1))?.tracks.get('1.avc3')?.lastAt).toBe(3000);
   });
 });
+
+describe('open and close times of a session', () => {
+  it('keeps when it closed and if it was a replay', () => {
+    const store = new PanelStore();
+    store.handle(frameMessage({ v: 1, type: 'session-open', id: 1, payload: { sessionId: 1, url: 'https://a.test/wt', createdAt: 5, replay: true } }));
+    const session = store.sessions.get(sessionKey('d', 1));
+    expect(session?.replay).toBe(true);
+    expect(session?.closedAt).toBeUndefined();
+    store.handle(frameMessage({ v: 1, type: 'session-closed', id: 2, payload: { sessionId: 1, closeCode: 0, reason: '', at: 9 } }));
+    expect(typeof session?.closedAt).toBe('number');
+  });
+});

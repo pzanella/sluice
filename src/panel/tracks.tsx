@@ -1,5 +1,6 @@
 // What a MoQ session carries: the tracks of its catalogs, with what really arrived. All names come from the page, so they are only shown as text.
 import type { Rendition } from '../shared/catalog';
+import { EarlierList, isRecent, sessionKind, type EarlierItem } from './earlier';
 import { formatBytes, hostAndPath, visible } from './format';
 import { JsonTree } from './json-tree';
 import { trackBitrate, type SessionRow, type TrackRow } from './store';
@@ -155,11 +156,20 @@ export function TracksView({ sessions }: { sessions: SessionRow[] }) {
       </div>
     );
   }
+  // Open sessions, and those closed in the last 30 s, first. Older ones are short lines below, each one opens to its tracks.
+  const now = Date.now();
+  const active = shown.filter((session) => isRecent(session, now));
+  const earlier: EarlierItem[] = shown
+    .filter((session) => !isRecent(session, now))
+    .map((session): EarlierItem => ({ key: session.key, title: hostAndPath(session.url), kind: sessionKind(session), openedAt: session.createdAt, closedAt: session.closedAt, render: () => <SessionTracks session={session} /> }))
+    .sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
   return (
     <div class="tracks">
-      {shown.map((session) => (
+      {active.map((session) => (
         <SessionTracks key={session.key} session={session} />
       ))}
+      {active.length === 0 ? <p class="muted">No open session now. Earlier ones are in the list below.</p> : null}
+      <EarlierList label="Earlier sessions" items={earlier} openFirst={active.length === 0} />
       <p class="rules-note">
         Bitrate now is what arrived in the last seconds. A frame is a key frame when the frame itself says, so some tracks show none. Counts start when the panel opens.
       </p>
