@@ -2,10 +2,10 @@
 
 Current version: **v0.9.1**. Tags follow SemVer (ADR-53). For what each version brought, see [CHANGELOG.md](../CHANGELOG.md).
 
-**Next step:** IETF MoQT on real players. Open pull requests: fetch streams on drafts 11 to 23 (#19), the IETF catalog (#22,
-on top of #19), IETF recordings that start at a key frame (#21), the local tab name (#20) and these docs. Merge them in that
-order after the tests with a real server on drafts 14, 16, 18 and 22. Then SUBSCRIBE_NAMESPACE on draft 18 (#18), the rest of
-the IETF control messages (#6), and the release of v0.10.0. After that, the [v1.0 milestone](https://github.com/pzanella/sluice/milestone/1).
+**Next step:** release v0.10.0, IETF MoQT on real players. Merge the open pull requests in this order, each one after its CI
+passes: the local tab name (#20), fetch streams on drafts 11 to 23 (#19), the IETF catalog (#22, on top of #19), IETF
+recordings (#21), IETF track names (#24), replay in workers (#26), earlier sessions (#27), then these docs. Then
+SUBSCRIBE_NAMESPACE on draft 18 (#18) and the release of v0.10.0 with the skill `release-checklist`. After that, the [v1.0 milestone](https://github.com/pzanella/sluice/milestone/1).
 
 ## v1.0: read the whole protocol
 
