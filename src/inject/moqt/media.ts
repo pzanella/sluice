@@ -14,6 +14,13 @@ export interface FrameFacts {
 /** Boxes that can come before `moof` in a CMAF fragment. */
 const BEFORE_MOOF = new Set(['styp', 'prft', 'emsg', 'sidx']);
 
+/** A CMAF init segment (`ftyp` or `moov` first): a player needs it before any fragment, so it is not media to skip. */
+export function isInitSegment(payload: Uint8Array): boolean {
+  if (payload.length < 8) return false;
+  const type = String.fromCharCode(payload[4] as number, payload[5] as number, payload[6] as number, payload[7] as number);
+  return type === 'ftyp' || type === 'moov';
+}
+
 /** A `moof` box, after the boxes that can come before it: the sync flag of the first sample of the first `traf`. Null if the flags are not there. */
 function cmafKey(data: Uint8Array): boolean | null {
   for (let at = 0; at + 8 <= data.length; ) {

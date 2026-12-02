@@ -361,6 +361,16 @@ describe('recording an open IETF session (ADR-62)', () => {
     recorder.start();
     expect(recorder.stop().events).toEqual([]);
   });
+
+  it('keeps the stream of an init segment, sent once before the recording, in the start of the session', () => {
+    const recorder = createRecorder(() => 0);
+    // An init track (ftyp, moov) gets no group from the runtime, as for a catalog: a player cannot start without it.
+    recorder.add(session, { kind: 'uni', streamId: 9, origin: 'remote', data: new Uint8Array(4), fin: false });
+    media(recorder, 10, 4, true);
+    recorder.start();
+    media(recorder, 11, 5, true);
+    expect(recorder.stop().events.map((e) => e.streamId)).toEqual([9, 11]);
+  });
 });
 
 describe('the summary of a recording (ADR-37)', () => {

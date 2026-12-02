@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCatalog, type Rendition } from '../../shared/catalog';
 import { createLiteTracker } from '../moqt/lite';
-import { analyzeFrame } from '../moqt/media';
+import { analyzeFrame, isInitSegment } from '../moqt/media';
 
 const fromHex = (hex: string): Uint8Array<ArrayBuffer> => Uint8Array.from((hex.match(/../g) ?? []).map((b) => parseInt(b, 16)));
 const legacyAvc: Rendition = { name: '2.avc3', kind: 'video', codec: 'avc3.64001f', container: 'legacy' };
@@ -107,5 +107,12 @@ describe('CMAF fragment that starts with styp', () => {
   it('finds the key frame from the first sample flags, after the styp box', () => {
     expect(analyzeFrame(fragment(0x02000000), undefined)).toEqual({ key: true });
     expect(analyzeFrame(fragment(0x01010000), undefined)).toEqual({ key: false });
+  });
+
+  it('knows an init segment, which is not media to skip', () => {
+    expect(isInitSegment(Uint8Array.from([...box('ftyp', Array.from('isom', (c) => c.charCodeAt(0))), ...box('moov', [])]))).toBe(true);
+    expect(isInitSegment(Uint8Array.from(box('moov', [])))).toBe(true);
+    expect(isInitSegment(fragment(0x02000000))).toBe(false);
+    expect(isInitSegment(Uint8Array.from([0, 0, 0]))).toBe(false);
   });
 });
