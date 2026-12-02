@@ -27,6 +27,18 @@ export interface TrackRow {
 
 const TRACK_SECONDS = 6;
 
+/** Frames that a track needs before its kind is guessed from them. */
+const GUESS_FRAMES = 20;
+
+/**
+ * The kind of a track that no catalog names, from its frames: video has key frames now and then, audio in CMAF has only key
+ * frames. Null when the frames do not say (no key frame found, or too few frames).
+ */
+export function guessKind(track: TrackRow | undefined): 'video' | 'audio' | null {
+  if (!track || track.frames < GUESS_FRAMES || track.keyframes === 0) return null;
+  return track.keyframes === track.frames ? 'audio' : 'video';
+}
+
 /** Bits per second over the last full seconds. Null with too little to say. */
 export function trackBitrate(track: TrackRow): number | null {
   const full = track.recent.slice(0, -1);
@@ -479,6 +491,22 @@ export class PanelStore {
     }
   }
 
+  /** Moves a track to its name, with its Monitor state, if only the old name has frames. */
+  private renameTrack(session: SessionRow, from: string, to: string): void {
+    const track = session.tracks.get(from);
+    if (!track || session.tracks.has(to)) return;
+    session.tracks.delete(from);
+    track.name = to;
+    session.tracks.set(to, track);
+    const watched = session.monitor.tracks.get(from);
+    if (watched && !session.monitor.tracks.has(to)) {
+      session.monitor.tracks.delete(from);
+      watched.name = to;
+      session.monitor.tracks.set(to, watched);
+    }
+    for (const event of session.monitor.events) if (event.track === from) event.track = to;
+  }
+
   private addToTrack(session: SessionRow, name: string, item: TrafficItem): void {
     const { moqt, byteLength, at } = item;
     if (!moqt) return;
@@ -526,7 +554,12 @@ export class PanelStore {
     if (item.kind === 'datagram') session.hasDatagrams = true;
     else if (item.streamId !== null) this.addStream(session, { streamId: item.streamId, kind: item.kind, origin: null });
     // IETF objects have a name once SUBSCRIBE went by (ADR-45). Before that, the alias stands in.
-    if (item.moqt && !item.outgoing) this.addToTrack(session, item.moqt.track ?? `alias ${item.moqt.trackAlias}`, item);
+    if (item.moqt && !item.outgoing) {
+      const { track, trackAlias } = item.moqt;
+      // IETF: objects can come before the SUBSCRIBE_OK that gives the name of their alias. Those first frames go to the named track.
+      if (track !== undefined) this.renameTrack(session, `alias ${trackAlias}`, track);
+      this.addToTrack(session, track ?? `alias ${trackAlias}`, item);
+    }
     this.rows.push({ n: this.nextRow++, sessionKey: session.key, item });
     // Remove in steps: removing one row for each new row would move the whole array each time.
     if (this.rows.length > STORE_LIMITS.rows + 500) {

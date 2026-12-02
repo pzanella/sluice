@@ -9,6 +9,12 @@ All notable changes to this project are written here. The format follows
 ### Added
 - `pnpm docs:gif` makes the demo GIF of the README from the real panel and the local demo.
 
+### Fixed
+- IETF MoQT: frames that come before the SUBSCRIBE_OK of their track alias now count in the named track, in Tracks, the
+  Monitor and the summary of a recording, not in a second `alias N` track.
+- A track that no catalog names gets its kind from its frames (rare key frames: video; only key frames: audio), so the quick
+  tests on video and audio work with players that ask for no catalog.
+
 ### Changed
 - The README links to the Chrome Web Store and shows the state of CI.
 - The README opens with a demo GIF and a short "Why Sluice", and has a table of what each part was tested with.

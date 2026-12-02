@@ -230,6 +230,24 @@ export function createRecorder(now: () => number): Recorder {
     stop() {
       on = false;
       const recordedMs = Math.max(0, now() - startedAt);
+      // IETF: frames that came before the SUBSCRIBE_OK of their alias were counted as `alias N`: they belong to the named track.
+      for (const tracks of counted.values()) {
+        for (const [name, row] of [...tracks]) {
+          if (!name.startsWith('alias ')) continue;
+          const named = [...tracks].find(([other, c]) => other !== name && !other.startsWith('alias ') && c.alias === row.alias);
+          if (!named) continue;
+          const into = named[1];
+          for (const group of row.groups) if (into.groups.size < MAX_GROUPS) into.groups.add(group);
+          into.firstGroup = Math.min(into.firstGroup, row.firstGroup);
+          into.lastGroup = Math.max(into.lastGroup, row.lastGroup);
+          into.frames += row.frames;
+          into.keyframes += row.keyframes;
+          into.bytes += row.bytes;
+          into.minUs = Math.min(into.minUs, row.minUs);
+          into.maxUs = Math.max(into.maxUs, row.maxUs);
+          tracks.delete(name);
+        }
+      }
       for (const row of sessions.values()) {
         const tracks = counted.get(row.sessionId);
         row.summary = {

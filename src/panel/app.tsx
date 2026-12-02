@@ -12,7 +12,7 @@ import { moqtraceToMessages, readMoqtrace } from './moqtrace';
 import { DEFAULT_THRESHOLDS, type MonitorThresholds } from './monitor';
 import { type KnownTrack } from './rules';
 import { RulesPage } from './rules-page';
-import { STORE_LIMITS, sessionKey, type HoldRow, type InjectTarget, type Scope, type SessionRow } from './store';
+import { STORE_LIMITS, guessKind, sessionKey, type HoldRow, type InjectTarget, type Scope, type SessionRow } from './store';
 import { store, useStoreVersion } from './panel-state';
 import { chosenSessions, SessionPicker, Sidebar, SkippedWorkers, type SessionChoice } from './sessions';
 import { Detail, MessageList } from './messages';
@@ -33,7 +33,15 @@ function knownTracks(sessions: SessionRow[]): KnownTrack[] {
   }
   // What the player gets first, then the rest of the catalog.
   const names = [...received, ...[...kinds.keys()].filter((name) => !received.has(name))];
-  return names.slice(0, 32).map((name) => ({ name, kind: kinds.get(name) ?? 'other', received: received.has(name) }));
+  // With no catalog, the frames can say the kind.
+  const guess = (name: string): KnownTrack['kind'] | null => {
+    for (const session of sessions) {
+      const kind = guessKind(session.tracks.get(name));
+      if (kind) return kind;
+    }
+    return null;
+  };
+  return names.slice(0, 32).map((name) => ({ name, kind: kinds.get(name) ?? guess(name) ?? 'other', received: received.has(name) }));
 }
 
 /** Each opened `.moqtrace` file is a document of its own, so two files never share a session. */

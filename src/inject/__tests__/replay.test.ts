@@ -622,3 +622,17 @@ describe('a replay is not recorded', () => {
     wt.close();
   });
 });
+
+describe('summary of a track named late (IETF)', () => {
+  it('counts the frames of `alias N` in the track with that alias and a name', () => {
+    const session = { id: 1, url: 'https://x/', startedAt: 0 };
+    const uni = { kind: 'uni', streamId: 1, origin: 'remote' };
+    const recorder = createRecorder(() => 0);
+    recorder.start();
+    recorder.add(session, { kind: 'uni', streamId: 1, origin: 'remote', data: new Uint8Array(4), fin: false });
+    recorder.note(1, uni, { trackAlias: 2, group: 7, key: true }, 10);
+    recorder.note(1, uni, { track: 'video', trackAlias: 2, group: 8 }, 20);
+    const tracks = recorder.stop().sessions[0]?.summary?.tracks ?? [];
+    expect(tracks.map((t) => [t.name, t.frames, t.keyframes, t.bytes, t.groups, t.firstGroup])).toEqual([['video', 2, 1, 30, 2, 7]]);
+  });
+});

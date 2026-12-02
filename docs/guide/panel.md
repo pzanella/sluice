@@ -27,6 +27,8 @@ steps: turn Sluice on, reload the page, start the app. The first step has a chec
   JSON. It comes once and again only when it changes, so it is never "not received". Then video, then audio. A track that got no frame for 5 s shows **not received
   now** and fades: the player took another quality, or stopped it. A track of the catalog that never came shows **not subscribed**. Rows in Messages
   also show `key` for a key frame. A rule can pick key frames with **MoQ frame type**.
+  A track that no catalog names gets its kind from its frames, after 20 frames: video if some of them are key frames, audio
+  if all of them are (as in CMAF audio). The quick tests on video and audio use this kind too.
 
   ![Tracks view](../images/tracks.png)
 - **Sidebar.** Sessions, with a state: `open`, `closed (code)` or `closed with error`. The sessions that the picker chooses. Open sessions come first. When a session is open, or when there are more than 3 closed ones, closed sessions are folded in **Closed sessions (N)**, newest first, with **Remove closed sessions**. **Show N closed sessions** shows the sessions that the picker hides. Under each session: `datagrams`

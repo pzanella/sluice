@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PanelMessage, RuntimeMessage, RuntimeReport, TrafficItem } from '../../shared/protocol';
 import { createStatsForTest } from './stats';
-import { PanelStore, sessionKey, STORE_LIMITS, trackBitrate, type TrackRow } from '../store';
+import { guessKind, PanelStore, sessionKey, STORE_LIMITS, trackBitrate, type TrackRow } from '../store';
 
 const frameMessage = (message: RuntimeMessage, documentId = 'd', frameId = 0): PanelMessage => ({
   v: 1,
@@ -516,5 +516,30 @@ describe('track rows', () => {
     const frame = (at: number) => item({ kind: 'uni', streamId: 3, at, moqt: { trackAlias: 0, group: 1, subgroup: null, object: 0, track: '1.avc3' } });
     store.handle(traffic([frame(1000), frame(3000)]));
     expect(store.sessions.get(sessionKey('d', 1))?.tracks.get('1.avc3')?.lastAt).toBe(3000);
+  });
+});
+
+describe('IETF tracks named late, and tracks with no catalog', () => {
+  const frame = (object: number, track?: string, key = false) =>
+    item({ kind: 'uni', streamId: 3, at: object, moqt: { trackAlias: 2, group: 1, subgroup: 0, object, key, ...(track ? { track } : {}) } });
+
+  it('moves the frames that came before SUBSCRIBE_OK into the named track, with its Monitor state', () => {
+    const store = new PanelStore();
+    store.handle(open(1));
+    store.handle(traffic([frame(0), frame(1)]));
+    store.handle(traffic([frame(2, 'video')]));
+    const session = store.sessions.get(sessionKey('d', 1));
+    expect([...(session?.tracks.keys() ?? [])]).toEqual(['video']);
+    expect(session?.tracks.get('video')?.frames).toBe(3);
+    expect([...(session?.monitor.tracks.keys() ?? [])]).toEqual(['video']);
+  });
+
+  it('guesses video from rare key frames and audio from key frames only, after enough frames', () => {
+    const row = (frames: number, keyframes: number): TrackRow => ({ name: 't', frames, bytes: 0, groups: 0, lastGroup: null, keyframes, lastKeyGroup: null, dropped: 0, recent: [], lastAt: 0 });
+    expect(guessKind(row(30, 1))).toBe('video');
+    expect(guessKind(row(30, 30))).toBe('audio');
+    expect(guessKind(row(30, 0))).toBeNull();
+    expect(guessKind(row(5, 5))).toBeNull();
+    expect(guessKind(undefined)).toBeNull();
   });
 });
