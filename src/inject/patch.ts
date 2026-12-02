@@ -11,7 +11,8 @@ import { OBJECT_DRAFTS } from '../shared/rules';
 import { wrapWritable } from './outgoing';
 import { createOverlay, type Overlay } from './overlay';
 import { createLiteTracker, LITE_VERSIONS, type LiteTracker } from './moqt/lite';
-import { createDatagramFramer, createSubgroupFramer, type ObjectFramer, type ObjectUnit } from './moqt/objects';
+import { createUniFramer } from './moqt/fetch';
+import { createDatagramFramer, type ObjectFramer, type ObjectUnit } from './moqt/objects';
 import { createIetfTracker, type IetfTracker } from './moqt/control';
 import { createSetupReader, versionFromOffer, versionFromProtocol, type MoqtVersion } from './moqt/version';
 import { createRecorder, type Recording } from './recorder';
@@ -192,7 +193,8 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
   const withNames = (framer: ObjectFramer, tracker: IetfTracker): ObjectFramer => {
     const name = (units: ObjectUnit[]): ObjectUnit[] => {
       for (const unit of units) {
-        if (unit.moqt && unit.moqt.track === undefined) {
+        // A fetch object got its name from its FETCH: its alias field holds a request ID.
+        if (unit.moqt && unit.moqt.track === undefined && unit.moqt.fetch === undefined) {
           const track = tracker.nameOf(unit.moqt.trackAlias);
           if (track !== undefined) unit.moqt.track = track;
         }
@@ -263,7 +265,8 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
         if (!objectView && !recorder.on && !overlays.has(meta.sessionId) && !config.rules.some((rule) => rule.enabled !== false && rule.match?.moqt)) return null;
         if (session?.lite) return meta.kind === 'uni' ? session.lite.groupFramer() : null;
         if (draft === null || draft === undefined || !OBJECT_DRAFTS.has(draft)) return null;
-        const framer = meta.kind === 'datagram' ? createDatagramFramer(draft) : createSubgroupFramer(draft);
+        const ietf = session?.ietf;
+        const framer = meta.kind === 'datagram' ? createDatagramFramer(draft) : createUniFramer(draft, ietf ? (id) => ietf.fetchOf(id) : undefined);
         return session?.ietf ? withNames(framer, session.ietf) : framer;
       },
       onChunk: (byteLength) => {

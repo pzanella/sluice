@@ -9,6 +9,10 @@ All notable changes to this project are written here. The format follows
 ### Added
 - `pnpm docs:gif` makes the demo GIF of the README from the real panel and the local demo.
 
+### Fixed
+- Fetch streams (drafts 11 to 23) are cut into objects: the Monitor, a recording and the `.moqtrace` export now have their
+  objects, with the track of their FETCH (#15).
+
 ### Changed
 - A package loaded from `dist/` names its DevTools tab **Sluice LOCAL**, so it is easy to tell from the store install.
 - The README links to the Chrome Web Store and shows the state of CI.
