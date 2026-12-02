@@ -72,8 +72,8 @@ is not a problem. The limits are kept in this browser.
 ### Earlier sessions
 
 Each replay, each new connection and each opened file is a new session. So the view shows in full only what runs now: open
-sessions, sessions closed in the last 30 s, and Playback cards that got a report in the last 10 s. The others are one line each
-in **Earlier sessions**, newest first, with their kind (`live`, `replay`, `file` or `player`) and when they opened and closed,
+sessions and Playback cards that got a report in the last 10 s, at the top. A session goes down as soon as it closes: each
+closed session is one line in **Earlier sessions**, at the bottom, newest first, with their kind (`live`, `replay`, `file` or `player`) and when they opened and closed,
 for example `12:03:10 → 12:03:31, 21 s`. Click a line to see its full card. When nothing runs, the newest line starts open.
 **Tracks** groups closed sessions in the same way. The HTML report still has all of them.
 

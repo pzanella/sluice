@@ -4,7 +4,7 @@ import { formatTime, hostAndPath, visible } from './format';
 import { average, avOffsetMs, MONITOR_SECONDS, monitorReport, series, trackChecks, trackHealth, type MonitorEvent, type MonitorThresholds, type MonitorTrack, type TrackHealth } from './monitor';
 import type { SessionRow } from './store';
 import { htmlReport } from './html-report';
-import { EarlierList, isRecent, sessionKind, type EarlierItem } from './earlier';
+import { EarlierList, isActive, sessionKind, type EarlierItem } from './earlier';
 import { playbackHealth, playbackSeries, type PlaybackHealth, type PlaybackState } from './playback';
 
 const CHART_SECONDS = 60;
@@ -242,15 +242,15 @@ export function MonitorView({
     return () => clearInterval(id);
   }, []);
   const shown = sessions.filter((session) => session.monitor.tracks.size > 0 || session.monitor.events.length > 0);
-  // What runs now, and sessions closed in the last 30 s, come first. Older sessions and players that stopped are short lines below.
-  const active = shown.filter((session) => isRecent(session, now));
+  // What runs now comes first. Closed sessions and players that stopped are short lines below, in one list.
+  const active = shown.filter((session) => isActive(session));
   const activePlayback = playback.filter((state) => now - state.lastAt < PLAYER_IDLE_MS);
   const earlier: EarlierItem[] = [
     ...playback
       .filter((state) => now - state.lastAt >= PLAYER_IDLE_MS)
       .map((state): EarlierItem => ({ key: `playback ${state.label}`, title: `Playback, ${state.label}`, kind: 'player', openedAt: state.firstAt, closedAt: state.lastAt, render: () => <PlaybackCard state={state} now={now} /> })),
     ...shown
-      .filter((session) => !isRecent(session, now))
+      .filter((session) => !isActive(session))
       .map((session): EarlierItem => ({ key: session.key, title: hostAndPath(session.url), kind: sessionKind(session), openedAt: session.createdAt, closedAt: session.closedAt, render: () => <SessionCard session={session} now={now} thresholds={thresholds} /> })),
   ].sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
   return (

@@ -1,6 +1,6 @@
 // What a MoQ session carries: the tracks of its catalogs, with what really arrived. All names come from the page, so they are only shown as text.
 import type { Rendition } from '../shared/catalog';
-import { EarlierList, isRecent, sessionKind, type EarlierItem } from './earlier';
+import { EarlierList, isActive, sessionKind, type EarlierItem } from './earlier';
 import { formatBytes, hostAndPath, visible } from './format';
 import { JsonTree } from './json-tree';
 import { trackBitrate, type SessionRow, type TrackRow } from './store';
@@ -156,11 +156,10 @@ export function TracksView({ sessions }: { sessions: SessionRow[] }) {
       </div>
     );
   }
-  // Open sessions, and those closed in the last 30 s, first. Older ones are short lines below, each one opens to its tracks.
-  const now = Date.now();
-  const active = shown.filter((session) => isRecent(session, now));
+  // Open sessions first. Closed ones are short lines below, in one list: each one opens to its tracks.
+  const active = shown.filter((session) => isActive(session));
   const earlier: EarlierItem[] = shown
-    .filter((session) => !isRecent(session, now))
+    .filter((session) => !isActive(session))
     .map((session): EarlierItem => ({ key: session.key, title: hostAndPath(session.url), kind: sessionKind(session), openedAt: session.createdAt, closedAt: session.closedAt, render: () => <SessionTracks session={session} /> }))
     .sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
   return (

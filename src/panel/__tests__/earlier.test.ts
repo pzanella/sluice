@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isRecent, RECENT_CLOSE_MS, span } from '../earlier';
+import { isActive, span } from '../earlier';
 import type { SessionRow } from '../store';
 
 describe('earlier sessions', () => {
@@ -21,9 +21,9 @@ describe('which sessions show in full', () => {
   const session = (closedAt: number | undefined, closed = true): SessionRow =>
     ({ closed: closed ? { closeCode: 0, reason: '' } : null, ...(closedAt === undefined ? {} : { closedAt }) }) as SessionRow;
 
-  it('an open session, and one closed in the last 30 s; an older one goes to the list', () => {
-    expect(isRecent(session(undefined, false), 100_000)).toBe(true);
-    expect(isRecent(session(100_000 - RECENT_CLOSE_MS + 1), 100_000)).toBe(true);
-    expect(isRecent(session(100_000 - RECENT_CLOSE_MS), 100_000)).toBe(false);
+  it('only an open session; a closed one goes to the list at once, also with no close time', () => {
+    expect(isActive(session(undefined, false))).toBe(true);
+    expect(isActive(session(Date.now()))).toBe(false);
+    expect(isActive(session(undefined))).toBe(false);
   });
 });

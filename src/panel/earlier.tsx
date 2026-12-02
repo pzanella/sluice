@@ -31,11 +31,8 @@ export function span(openedAt: number | undefined, closedAt: number | undefined)
   return '';
 }
 
-/** A session that closed this recently still shows in full: its last events say why it closed. */
-export const RECENT_CLOSE_MS = 30_000;
-
-/** Open, or closed a short time ago. */
-export const isRecent = (session: SessionRow, now: number): boolean => session.closed === null || session.closedAt === undefined || now - session.closedAt < RECENT_CLOSE_MS;
+/** Only open sessions show in full at the top. Every closed one goes to the list below, at once. */
+export const isActive = (session: SessionRow): boolean => session.closed === null;
 
 /** What a session was: a replay, a file that was opened, or the real connection. */
 export const sessionKind = (session: SessionRow): EarlierKind => (session.documentId.startsWith('moqtrace-') ? 'file' : session.replay ? 'replay' : 'live');
