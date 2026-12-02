@@ -75,6 +75,8 @@ export interface SessionRow {
   /** Last catalog of each broadcast. Page data, so only shown as text. */
   catalogs: Map<string, { json: string; renditions: Rendition[] }>;
   tracks: Map<string, TrackRow>;
+  /** IETF MoQT: the name of each track alias, from `moq-track-name`. Frames come in batches, so a name can come before them. */
+  aliasNames?: Map<number, string>;
   /** History and problems for the Monitor view (ADR-42). */
   monitor: SessionMonitor;
   /** When a stall that the panel or a rule started ends, in the clock of the page. */
@@ -383,7 +385,11 @@ export class PanelStore {
       case 'moq-track-name': {
         // Frames that came before their alias had a name show under it now.
         const session = this.session(frame, inner.payload.sessionId);
-        if (session) this.renameTrack(session, `alias ${inner.payload.alias}`, inner.payload.name);
+        if (session) {
+          const names = (session.aliasNames ??= new Map());
+          if (names.size < STORE_LIMITS.tracks || names.has(inner.payload.alias)) names.set(inner.payload.alias, inner.payload.name);
+          this.renameTrack(session, `alias ${inner.payload.alias}`, inner.payload.name);
+        }
         this.version++;
         return;
       }
@@ -562,7 +568,9 @@ export class PanelStore {
     else if (item.streamId !== null) this.addStream(session, { streamId: item.streamId, kind: item.kind, origin: null });
     // IETF objects have a name once SUBSCRIBE went by (ADR-45). Before that, the alias stands in.
     if (item.moqt && !item.outgoing) {
-      const { track, trackAlias } = item.moqt;
+      const { trackAlias } = item.moqt;
+      // A frame with no name gets the one the panel already knows for its alias: names and frames travel apart.
+      const track = item.moqt.track ?? session.aliasNames?.get(trackAlias);
       // IETF: objects can come before the SUBSCRIBE_OK that gives the name of their alias. Those first frames go to the named track.
       if (track !== undefined) this.renameTrack(session, `alias ${trackAlias}`, track);
       this.addToTrack(session, track ?? `alias ${trackAlias}`, item);

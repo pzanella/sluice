@@ -553,3 +553,13 @@ describe('moq-track-name', () => {
     expect([...(store.sessions.get(sessionKey('d', 1))?.tracks.keys() ?? [])]).toEqual(['0.mp4']);
   });
 });
+
+describe('a track name that comes before its frames', () => {
+  it('names the frames of that alias that come after it', () => {
+    const store = new PanelStore();
+    store.handle(open(1));
+    store.handle(frameMessage({ v: 1, type: 'moq-track-name', id: 1, payload: { sessionId: 1, alias: 0, name: '0.mp4' } }));
+    store.handle(traffic([item({ kind: 'uni', streamId: 2, moqt: { trackAlias: 0, group: 0, subgroup: 0, object: 0 } })]));
+    expect([...(store.sessions.get(sessionKey('d', 1))?.tracks.keys() ?? [])]).toEqual(['0.mp4']);
+  });
+});
