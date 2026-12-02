@@ -1,6 +1,7 @@
 // The panel: top bar, view tabs and views (ADR-38).
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { formatBytes } from './format';
+import type { ArmPart } from './recordings';
 import { type InjectKind, type PanelConnectionAction, type TraceFile, type ReplayEnd } from '../shared/protocol';
 import type { RuntimeConfig } from '../shared/rules';
 import { HoldView, type HoldAction } from './holds';
@@ -57,7 +58,7 @@ interface AppProps {
   onResolve: (row: HoldRow, action: HoldAction) => boolean;
   onInject: (target: InjectTarget, kind: InjectKind, data: string) => number | null;
   onRecord: (on: boolean) => boolean;
-  onArm: (trace: TraceFile, options: { end: ReplayEnd; overlay: boolean }) => boolean;
+  onArm: (parts: ArmPart[], options: { end: ReplayEnd; overlay: boolean }) => boolean;
   onDisarm: () => boolean;
   onConnection: (session: SessionRow, action: PanelConnectionAction) => boolean;
 }
@@ -320,8 +321,10 @@ export function App({ connected, origin, site, onSave, onResolve, onInject, onRe
               setView('monitor');
               return null;
             }}
-            onArm={(trace) => {
-              const sent = onArm(trace, { end, overlay });
+            onArm={(parts) => {
+              const trace = parts[0]?.trace;
+              if (!trace) return false;
+              const sent = onArm(parts, { end, overlay });
               if (sent) {
                 store.replayStartedUrl = null;
                 store.replayEndedUrl = null;

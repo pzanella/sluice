@@ -18,6 +18,28 @@ const MAX_RECORDED_CHARS = 64 * 1024 * 1024;
 const RECORD_WAIT_MS = 8000;
 
 /** A token is often in the query of a session URL, and a recording is a file that people share. Sluice does not need it (ADR-33). */
+/** A recording to arm, and where it plays: only in a worker (true), only in the page (false), or anywhere. */
+export interface ArmPart {
+  trace: TraceFile;
+  worker?: boolean;
+}
+
+/** A row that a worker of the page recorded. */
+export const inWorker = (row: RecordingRow): boolean => /#worker-\d+$/.test(row.key.split(' ')[0] ?? '');
+
+/**
+ * What Play arms for a row. An app can open one session in the page and one in a worker to the same server, for example a player
+ * in the page and a reader in a worker: each side then plays its own part, or the player would get the answers of the reader.
+ */
+export function armParts(row: RecordingRow, rows: RecordingRow[]): ArmPart[] {
+  const other = rows.find((item) => item !== row && item.trace.url === row.trace.url && inWorker(item) !== inWorker(row));
+  if (!other) return [{ trace: row.trace }];
+  return [
+    { trace: row.trace, worker: inWorker(row) },
+    { trace: other.trace, worker: inWorker(other) },
+  ];
+}
+
 export function withoutQuery(url: string): string {
   try {
     const parsed = new URL(url);

@@ -57,8 +57,10 @@ What to expect:
 - **No server is used.** The app gets the same messages in the same timing, and what it writes goes nowhere. So the messages do not change
   with what the app sends.
 - **Rules still apply**, as in a live session. They do not change the recording, which has the data from before the rules.
-- **One card for each recording.** If the player opened more than one session while you recorded (for example after a
-  reconnect), the card shows each one as a part, and each part plays on its own. A part with no video key frame says that it
+- **One card for each recording.** If the app opened more than one session while you recorded (for example after a
+  reconnect), the card shows each one as a part, and each part plays on its own. A part says if it comes from the `page` or
+  from a `worker`. When the app opened one session in the page and one in a worker to the same server, Play plays the part
+  you pick on its side, and the other part on the other side. A part with no video key frame says that it
   plays audio only. A session that plays a recording is never recorded.
 - **Each recording says what it holds:** the time from Start to Stop, the size, the streams and datagrams. For a MoQ session it also shows each track: groups (first to last), frames, key frames, media time and size.
 - **Start recording stops a replay** that waits or plays, so the next session goes to the real server.

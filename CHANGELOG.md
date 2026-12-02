@@ -11,7 +11,9 @@ All notable changes to this project are written here. The format follows
 
 ### Fixed
 - A replay reaches sessions that an app opens in a worker: Play now also arms each instrumented worker, and a worker that
-  starts later (#25).
+  starts later (#25). When the app opened one session in the page and one in a worker to the same server (a player in the
+  page, a reader in a worker), the Record card holds both, and Play plays each part on its own side: before, both sessions
+  got the same part, so the player waited for ever.
 
 ### Changed
 - The README links to the Chrome Web Store and shows the state of CI.

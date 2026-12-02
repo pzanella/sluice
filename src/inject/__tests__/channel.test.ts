@@ -42,6 +42,7 @@ function setup() {
     announceHolds: vi.fn(),
     resolveHold: vi.fn(),
     inject: vi.fn(() => 'not-read'),
+    armReplay: vi.fn(),
   } as unknown as Runtime;
   channel.attach(runtime);
   const control = (type: string, payload: unknown): void => toMain(JSON.stringify({ v: 1, type, id: 1, payload }));
@@ -266,5 +267,18 @@ describe('channel', () => {
     control('inject', { injectId: 5, sessionId: 1, workerId: null, kind: 'uni', data: btoa('a') });
     expect(runtime.inject).toHaveBeenCalledWith(1, 'uni', new TextEncoder().encode('a'));
     expect(sent.at(-1)).toMatchObject({ type: 'inject-result', payload: { injectId: 5, failure: 'not-read' } });
+  });
+
+  it('the page plays only the part of a Play that is for the page, and stops its replay for a Play with no part for it', () => {
+    const { control, runtime } = setup();
+    const part = (replayId: number, group: number, worker: boolean) => ({ replayId, url: 'https://a.test/moq', close: null, events: [], last: true, worker, group });
+    control('replay-arm', part(11, 10, true));
+    expect(runtime.armReplay).toHaveBeenLastCalledWith(null);
+    control('replay-arm', part(12, 10, false));
+    expect(runtime.armReplay).toHaveBeenCalledTimes(2);
+    expect(runtime.armReplay).toHaveBeenLastCalledWith(expect.objectContaining({ url: 'https://a.test/moq' }), { end: 'hold', overlay: true });
+    control('replay-arm', part(21, 20, true));
+    expect(runtime.armReplay).toHaveBeenCalledTimes(3);
+    expect(runtime.armReplay).toHaveBeenLastCalledWith(null);
   });
 });

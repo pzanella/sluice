@@ -97,8 +97,10 @@ export function installWorkers(scope: WorkerScope, link: WorkerLink, runtimeSour
         armed = [];
         armedId = null;
       } else {
-        if (armedId !== message.payload.replayId) armed = [];
-        armedId = message.payload.replayId;
+        // All parts of one Play: a part for the page and a part for a worker share a group.
+        const play = message.payload.group ?? message.payload.replayId;
+        if (armedId !== play) armed = [];
+        armedId = play;
         armed.push(text);
       }
       for (const port of ports.values()) send(port, text);

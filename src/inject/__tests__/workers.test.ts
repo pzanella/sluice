@@ -378,6 +378,21 @@ describe('installWorkers', () => {
     port.close();
   });
 
+  it('gives a worker that starts after Play the parts of all sides of one Play', async () => {
+    const { construct, control } = setup();
+    await ready();
+    const part = (replayId: number, worker: boolean): ControlMessage =>
+      ({ v: 1, type: 'replay-arm', id: replayId, payload: { replayId, url: 'https://a.test/moq', close: null, events: [], last: true, worker, group: 9 } }) as unknown as ControlMessage;
+    control('PAGE', part(10, false));
+    control('WORKER', part(11, true));
+    const [[, ports]] = construct('w.js').posted as [[unknown, MessagePort[]]];
+    const port = ports[0] as MessagePort;
+    const got: unknown[] = [];
+    port.onmessage = (event) => got.push(event.data);
+    await vi.waitFor(() => expect(got).toEqual(['PAGE', 'WORKER']));
+    port.close();
+  });
+
   it('gives a worker that starts after Play all parts of the armed replay, and none after a clear', async () => {
     const { construct, control } = setup();
     await ready();

@@ -103,15 +103,20 @@ if (root) {
       onConnection={(session, action) =>
         connection.send({ v: 1, type: 'connection', id: ++requestId, payload: { documentId: session.documentId, sessionId: session.sessionId, workerId: session.workerId, action } })
       }
-      onArm={({ url, protocol, offered, close, events }, { end, overlay }) => {
-        const replayId = ++requestId;
-        let at = 0;
-        do {
-          const part = events.slice(at, at + TRACE_PART_EVENTS);
-          at += TRACE_PART_EVENTS;
-          const sent = connection.send({ v: 1, type: 'replay-arm', id: ++requestId, payload: { replayId, url, ...(protocol === undefined ? {} : { protocol }), ...(offered === undefined ? {} : { offered }), end, overlay, close, events: part, last: at >= events.length } });
-          if (!sent) return false;
-        } while (at < events.length);
+      onArm={(parts, { end, overlay }) => {
+        const group = ++requestId;
+        for (const { trace, worker } of parts) {
+          const { url, protocol, offered, close, events } = trace;
+          const replayId = ++requestId;
+          const where = worker === undefined ? {} : { worker, group };
+          let at = 0;
+          do {
+            const part = events.slice(at, at + TRACE_PART_EVENTS);
+            at += TRACE_PART_EVENTS;
+            const sent = connection.send({ v: 1, type: 'replay-arm', id: ++requestId, payload: { replayId, url, ...(protocol === undefined ? {} : { protocol }), ...(offered === undefined ? {} : { offered }), end, overlay, close, events: part, last: at >= events.length, ...where } });
+            if (!sent) return false;
+          } while (at < events.length);
+        }
         return true;
       }}
       onInject={(target, kind, data) => {

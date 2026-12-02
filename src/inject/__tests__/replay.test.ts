@@ -88,6 +88,10 @@ describe('trace checks', () => {
     expect(parsePanelRequest(wrap('record', { recordId: 1, on: true })).ok).toBe(true);
     expect(parsePanelRequest(wrap('replay-clear', {})).ok).toBe(true);
     expect(parsePanelRequest(wrap('replay-arm', { replayId: 1, url: 'https://a.test/', close: null, events: [event(0, 'datagram', null, 'a')], last: true })).ok).toBe(true);
+    const part = { replayId: 2, url: 'https://a.test/', close: null, events: [], last: true };
+    expect(parsePanelRequest(wrap('replay-arm', { ...part, worker: true, group: 1 })).ok).toBe(true);
+    expect(parsePanelRequest(wrap('replay-arm', { ...part, worker: 'yes', group: 1 })).ok).toBe(false);
+    expect(parsePanelRequest(wrap('replay-arm', { ...part, worker: false, group: 1.5 })).ok).toBe(false);
   });
 });
 

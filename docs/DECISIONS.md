@@ -199,3 +199,8 @@ subscription of the app of the same kind, as from a server that changes quality.
 files in a stable order with a fixed time, so the same build gives the same zip, and no source maps. The code is not minified,
 so a store review can read it. A version tag builds the zip in CI and attaches it to a GitHub release; the upload to the store
 stays a step of the maintainer.
+
+**ADR-63 — Play gives each side its own part.** An app can open one session in the page and one in a worker to the same server,
+for example a player in the page and a reader in a worker. A replay picks its trace by URL only, so both sessions got the same
+trace, and the player got the answers of the reader. Play now sends the part of the page and the part of the worker together,
+each one marked for its side, and a side with no part for a Play stops what it had armed.

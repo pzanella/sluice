@@ -248,7 +248,7 @@ export type ControlMessage =
   | Envelope<'connection', ConnectionRequest>
   | Envelope<'record', { recordId: number; on: boolean }>
   /** A recording in parts. It waits for a session to `url`. With `last`, it is complete. */
-  | Envelope<'replay-arm', { replayId: number; url: string; protocol?: string; offered?: string; end?: ReplayEnd; overlay?: boolean; close: TraceClose; events: TraceEvent[]; last: boolean }>
+  | Envelope<'replay-arm', { replayId: number; url: string; protocol?: string; offered?: string; end?: ReplayEnd; overlay?: boolean; close: TraceClose; events: TraceEvent[]; last: boolean; worker?: boolean; group?: number }>
   | Envelope<'replay-clear', Record<string, never>>;
 
 /** Service worker to panel. The frame fields come from `port.sender`, so a page cannot set them. */
@@ -788,7 +788,7 @@ function controlMessage(check: Check, value: unknown, path: string): ControlMess
   }
   if (head.type === 'replay-arm') {
     const at = `${path}.payload`;
-    const raw = check.object(head.payload, at, ['replayId', 'url', 'protocol', 'offered', 'end', 'overlay', 'close', 'events', 'last']);
+    const raw = check.object(head.payload, at, ['replayId', 'url', 'protocol', 'offered', 'end', 'overlay', 'close', 'events', 'last', 'worker', 'group']);
     if (!raw) return undefined;
     const replayId = check.integer(raw.replayId, `${at}.replayId`);
     const url = httpsUrl(check, raw.url, `${at}.url`);
@@ -799,10 +799,14 @@ function controlMessage(check: Check, value: unknown, path: string): ControlMess
     if (raw.offered !== undefined && offered === undefined) return undefined;
     const end = raw.end === undefined ? undefined : check.oneOf(raw.end, `${at}.end`, REPLAY_ENDS);
     const overlay = raw.overlay === undefined ? undefined : check.boolean(raw.overlay, `${at}.overlay`);
+    // Where this part plays: only in a worker (true) or only in the page (false). One Play of parts from both shares a group.
+    const worker = raw.worker === undefined ? undefined : check.boolean(raw.worker, `${at}.worker`);
+    const group = raw.group === undefined ? undefined : check.integer(raw.group, `${at}.group`);
+    if ((raw.worker !== undefined && worker === undefined) || (raw.group !== undefined && group === undefined)) return undefined;
     const list = check.list(raw.events, `${at}.events`, TRACE_PART_EVENTS);
     if (replayId === undefined || url === undefined || close === undefined || last === undefined || !list) return undefined;
     const events = list.map((item, i) => traceEvent(check, item, `${at}.events[${i}]`));
-    return events.every((item) => item !== undefined) ? { v: PROTOCOL_VERSION, type: 'replay-arm', id: head.id, payload: { replayId, url, ...(protocol === undefined ? {} : { protocol }), ...(offered === undefined ? {} : { offered }), ...(end === undefined ? {} : { end }), ...(overlay === undefined ? {} : { overlay }), close, events, last } } : undefined;
+    return events.every((item) => item !== undefined) ? { v: PROTOCOL_VERSION, type: 'replay-arm', id: head.id, payload: { replayId, url, ...(protocol === undefined ? {} : { protocol }), ...(offered === undefined ? {} : { offered }), ...(end === undefined ? {} : { end }), ...(overlay === undefined ? {} : { overlay }), close, events, last, ...(worker === undefined ? {} : { worker }), ...(group === undefined ? {} : { group }) } } : undefined;
   }
   if (head.type === 'inject') {
     const raw = check.object(head.payload, `${path}.payload`, ['injectId', 'sessionId', 'workerId', 'kind', 'data']);
