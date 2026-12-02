@@ -9,6 +9,10 @@ All notable changes to this project are written here. The format follows
 ### Added
 - `pnpm docs:gif` makes the demo GIF of the README from the real panel and the local demo.
 
+### Fixed
+- A replay reaches sessions that an app opens in a worker: Play now also arms each instrumented worker, and a worker that
+  starts later (#25).
+
 ### Changed
 - The README links to the Chrome Web Store and shows the state of CI.
 - The README opens with a demo GIF and a short "Why Sluice", and has a table of what each part was tested with.

@@ -71,6 +71,9 @@ export function installWorkers(scope: WorkerScope, link: WorkerLink, runtimeSour
   let lastConfig: string | null = null;
   let lastConfigValue: unknown;
   let lastCapture: string | null = null;
+  /** The parts of the armed replay, in order, for a worker that starts after Play. Empty when none is armed. */
+  let armed: string[] = [];
+  let armedId: number | null = null;
   const skipped = new Map<string, WorkerSkipReason>();
 
   const blobUrl = (source: string): string => createObjectURL(new NativeBlob([source], { type: 'text/javascript' }));
@@ -88,7 +91,19 @@ export function installWorkers(scope: WorkerScope, link: WorkerLink, runtimeSour
       if (port) send(port, text);
       return;
     }
-    if (message.type === 'replay-arm' || message.type === 'replay-clear') return;
+    if (message.type === 'replay-arm' || message.type === 'replay-clear') {
+      // A session that a worker opens plays the recording too: some apps open WebTransport in a worker.
+      if (message.type === 'replay-clear') {
+        armed = [];
+        armedId = null;
+      } else {
+        if (armedId !== message.payload.replayId) armed = [];
+        armedId = message.payload.replayId;
+        armed.push(text);
+      }
+      for (const port of ports.values()) send(port, text);
+      return;
+    }
     if (message.type === 'record') {
       for (const port of ports.values()) send(port, text);
       return;
@@ -254,6 +269,7 @@ export function installWorkers(scope: WorkerScope, link: WorkerLink, runtimeSour
         ports.set(id, channel.port1);
         if (lastConfig !== null) send(channel.port1, lastConfig);
         if (lastCapture !== null) send(channel.port1, lastCapture);
+        for (const part of armed) send(channel.port1, part);
       }
       if (typeof event.data !== 'string' || event.data.length === 0) return; // The empty string is the hello.
       try {
@@ -277,6 +293,7 @@ export function installWorkers(scope: WorkerScope, link: WorkerLink, runtimeSour
     (nativePost as (this: Worker, message: unknown, transfer: Transferable[]) => void).call(worker, { sluice: token }, [channel.port2]);
     if (lastConfig !== null) send(channel.port1, lastConfig);
     if (lastCapture !== null) send(channel.port1, lastCapture);
+    for (const part of armed) send(channel.port1, part);
     return worker;
   };
 

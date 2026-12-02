@@ -360,4 +360,43 @@ describe('installWorkers', () => {
     await vi.waitFor(() => expect(got).toEqual(['CONFIG', 'CAPTURE']));
     port.close();
   });
+
+  const arm = (replayId: number, last: boolean): ControlMessage =>
+    ({ v: 1, type: 'replay-arm', id: replayId, payload: { replayId, url: 'https://a.test/moq', close: null, events: [], last } }) as unknown as ControlMessage;
+
+  it('gives a worker the replay that the panel arms, so a session in a worker plays it', async () => {
+    const { construct, control } = setup();
+    await ready();
+    const [[, ports]] = construct('w.js').posted as [[unknown, MessagePort[]]];
+    const port = ports[0] as MessagePort;
+    const got: unknown[] = [];
+    port.onmessage = (event) => got.push(event.data);
+    control('ARM-1', arm(5, false));
+    control('ARM-2', arm(5, true));
+    control('CLEAR', { v: 1, type: 'replay-clear', id: 6, payload: {} } as unknown as ControlMessage);
+    await vi.waitFor(() => expect(got).toEqual(['ARM-1', 'ARM-2', 'CLEAR']));
+    port.close();
+  });
+
+  it('gives a worker that starts after Play all parts of the armed replay, and none after a clear', async () => {
+    const { construct, control } = setup();
+    await ready();
+    control('OLD', arm(4, true));
+    control('ARM-1', arm(5, false));
+    control('ARM-2', arm(5, true));
+    const [[, ports]] = construct('w.js').posted as [[unknown, MessagePort[]]];
+    const port = ports[0] as MessagePort;
+    const got: unknown[] = [];
+    port.onmessage = (event) => got.push(event.data);
+    await vi.waitFor(() => expect(got).toEqual(['ARM-1', 'ARM-2']));
+    port.close();
+    control('CLEAR', { v: 1, type: 'replay-clear', id: 6, payload: {} } as unknown as ControlMessage);
+    const [[, later]] = construct('w2.js').posted as [[unknown, MessagePort[]]];
+    const port2 = later[0] as MessagePort;
+    const got2: unknown[] = [];
+    port2.onmessage = (event) => got2.push(event.data);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(got2).toEqual([]);
+    port2.close();
+  });
 });
