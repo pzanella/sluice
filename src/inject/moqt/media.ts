@@ -21,6 +21,16 @@ export function isInitSegment(payload: Uint8Array): boolean {
   return type === 'ftyp' || type === 'moov';
 }
 
+/** A JSON object or list first, as a catalog: kept like a catalog also when its stream comes before the name of its track. */
+export function looksLikeJson(payload: Uint8Array): boolean {
+  for (let at = 0; at < payload.length && at < 64; at++) {
+    const byte = payload[at] as number;
+    if (byte === 0x20 || byte === 0x09 || byte === 0x0a || byte === 0x0d) continue;
+    return byte === 0x7b || byte === 0x5b;
+  }
+  return false;
+}
+
 /** A `moof` box, after the boxes that can come before it: the sync flag of the first sample of the first `traf`. Null if the flags are not there. */
 function cmafKey(data: Uint8Array): boolean | null {
   for (let at = 0; at + 8 <= data.length; ) {

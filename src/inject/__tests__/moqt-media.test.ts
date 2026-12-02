@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCatalog, type Rendition } from '../../shared/catalog';
 import { createLiteTracker } from '../moqt/lite';
-import { analyzeFrame, isInitSegment } from '../moqt/media';
+import { analyzeFrame, isInitSegment, looksLikeJson } from '../moqt/media';
 
 const fromHex = (hex: string): Uint8Array<ArrayBuffer> => Uint8Array.from((hex.match(/../g) ?? []).map((b) => parseInt(b, 16)));
 const legacyAvc: Rendition = { name: '2.avc3', kind: 'video', codec: 'avc3.64001f', container: 'legacy' };
@@ -114,5 +114,13 @@ describe('CMAF fragment that starts with styp', () => {
     expect(isInitSegment(Uint8Array.from(box('moov', [])))).toBe(true);
     expect(isInitSegment(fragment(0x02000000))).toBe(false);
     expect(isInitSegment(Uint8Array.from([0, 0, 0]))).toBe(false);
+  });
+
+  it('knows a JSON catalog from its first bytes', () => {
+    const text = (value: string): Uint8Array => new TextEncoder().encode(value);
+    expect(looksLikeJson(text(' {"tracks":[]}'))).toBe(true);
+    expect(looksLikeJson(text('[1]'))).toBe(true);
+    expect(looksLikeJson(fragment(0x02000000))).toBe(false);
+    expect(looksLikeJson(new Uint8Array(0))).toBe(false);
   });
 });

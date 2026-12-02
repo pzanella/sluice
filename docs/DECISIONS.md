@@ -205,4 +205,4 @@ group can last tens of seconds. A recording that starts in the middle of a sessi
 stream whose first frame is a key frame (read from the CMAF `moof`, or from the H.264 or H.265 bytes), so it holds what came
 after Start and nothing before it. When the frames of a track do not say, it begins at the next group. Subgroup streams are
 media, so they are never in the start of the session; a catalog track, a fetch stream and a stream whose first object is a
-CMAF init segment (`ftyp` or `moov`) are: a player that has no init segment does not start.
+CMAF init segment (`ftyp` or `moov`) or a JSON object (a catalog that came before the SUBSCRIBE_OK that names it) are: a player that has no init segment does not start.

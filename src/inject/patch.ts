@@ -11,7 +11,7 @@ import { OBJECT_DRAFTS } from '../shared/rules';
 import { wrapWritable } from './outgoing';
 import { createOverlay, type Overlay } from './overlay';
 import { createLiteTracker, LITE_VERSIONS, type LiteTracker } from './moqt/lite';
-import { analyzeFrame, isInitSegment } from './moqt/media';
+import { analyzeFrame, isInitSegment, looksLikeJson } from './moqt/media';
 import { createDatagramFramer, createSubgroupFramer, readSubgroupStart, type ObjectFramer, type ObjectUnit } from './moqt/objects';
 import { createIetfTracker, type IetfTracker } from './moqt/control';
 import { createSetupReader, versionFromOffer, versionFromProtocol, type MoqtVersion } from './moqt/version';
@@ -253,7 +253,7 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
             } else media = seen ?? false;
             if (fin) session.mediaStreams?.delete(meta.streamId);
           }
-          // On its first bytes, an IETF uni stream says its track and group, and if its first frame is a key frame. Not a catalog or an init segment: those stay in the start of the session, as a player needs them first.
+          // On its first bytes, an IETF uni stream says its track and group, and if its first frame is a key frame. Not a catalog (by its name, or JSON when the name comes later) or an init segment: those stay in the start of the session, as a player needs them first.
           let group: StreamGroup | null = null;
           const draft = session.moqt?.draft;
           if (meta.kind === 'uni' && meta.streamId !== null && session.ietf && draft !== null && draft !== undefined) {
@@ -262,7 +262,7 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
               const start = readSubgroupStart(data, draft);
               const name = start ? session.ietf.nameOf(start.trackAlias) : undefined;
               group =
-                start && !name?.includes('catalog') && !(start.payload !== null && isInitSegment(start.payload))
+                start && !name?.includes('catalog') && !(start.payload !== null && (isInitSegment(start.payload) || looksLikeJson(start.payload)))
                   ? { track: start.trackAlias, group: start.group, start: start.payload !== null && analyzeFrame(start.payload, undefined).key === true }
                   : null;
               (session.streamGroups ??= new Map()).set(meta.streamId, group);

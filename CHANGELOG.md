@@ -13,7 +13,7 @@ All notable changes to this project are written here. The format follows
 - A recording of an IETF MoQT session that starts while the session is open begins each track at the first new subgroup stream
   with a key frame. Before, it held media from the start of the session, then a hole, so a replay stalled (#17).
   The stream of an init segment (`ftyp`, `moov`), sent once when the session starts, is kept, so the player of a replay does
-  not wait for it.
+  not wait for it. So is the stream of a JSON catalog that comes before the answer that names its track.
 - Key frames of CMAF fragments that start with a `styp` box are found.
 - A replay of an IETF session with one control stream (drafts up to 16) answers the setup of the app. Before, the app
   waited for ever in its setup.
