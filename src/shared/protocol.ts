@@ -67,7 +67,7 @@ export interface TrafficItem {
   /** What the app wrote, not what it received. */
   outgoing?: true;
   /** Set when this is one MoQT object, and the size and preview are of its payload. */
-  moqt?: { trackAlias: number; group: number; subgroup: number | null; object: number; track?: string; key?: boolean; mediaUs?: number };
+  moqt?: { trackAlias: number; fetch?: number; group: number; subgroup: number | null; object: number; track?: string; key?: boolean; mediaUs?: number };
   delayMs: number;
   /** Base64 of the first bytes of the chunk. */
   preview: string;
@@ -213,6 +213,7 @@ export type RuntimeReport =
   | Envelope<'playback', PlaybackReport>
   /** `draft` null: the final version. */
   | Envelope<'moq-catalog', { sessionId: number; broadcast: string; json: string }>
+  | Envelope<'moq-track-name', { sessionId: number; alias: number; name: string }>
   /** A rule or the panel stalled, closed or reset something (ADR-41). */
   | Envelope<'connection-event', { sessionId: number; action: ConnectionAction; streamId: number | null; at: number }>
   | Envelope<'moqt-version', { sessionId: number; draft: number | null; source: 'protocol' | 'setup'; lite?: number }>;
@@ -363,13 +364,14 @@ function trafficItem(check: Check, value: unknown, path: string): TrafficItem | 
   if (raw.outgoing !== undefined && raw.outgoing !== true) check.fail(`${path}.outgoing`, 'must be true');
   let moqt: TrafficItem['moqt'];
   if (raw.moqt !== undefined) {
-    const fields = check.object(raw.moqt, `${path}.moqt`, ['trackAlias', 'group', 'subgroup', 'object', 'track', 'key', 'mediaUs']);
+    const fields = check.object(raw.moqt, `${path}.moqt`, ['trackAlias', 'fetch', 'group', 'subgroup', 'object', 'track', 'key', 'mediaUs']);
     if (fields) {
       moqt = {
         trackAlias: check.integer(fields.trackAlias, `${path}.moqt.trackAlias`) as number,
         group: check.integer(fields.group, `${path}.moqt.group`) as number,
         subgroup: fields.subgroup === null ? null : (check.integer(fields.subgroup, `${path}.moqt.subgroup`) as number),
         object: check.integer(fields.object, `${path}.moqt.object`) as number,
+        ...(fields.fetch === undefined ? {} : { fetch: check.integer(fields.fetch, `${path}.moqt.fetch`) as number }),
         ...(fields.key === undefined ? {} : { key: check.boolean(fields.key, `${path}.moqt.key`) as boolean }),
         ...(fields.mediaUs === undefined ? {} : { mediaUs: check.integer(fields.mediaUs, `${path}.moqt.mediaUs`) as number }),
         ...(fields.track === undefined ? {} : { track: check.string(fields.track, `${path}.moqt.track`, PROTOCOL_LIMITS.url) as string }),
@@ -692,6 +694,14 @@ function runtimeReport(check: Check, value: unknown, path: string): RuntimeRepor
       const broadcast = check.string(raw.broadcast, `${at}.broadcast`, PROTOCOL_LIMITS.url);
       const json = check.string(raw.json, `${at}.json`, 256 * 1024);
       return sessionId === undefined || broadcast === undefined || json === undefined ? undefined : { v, type: head.type, id, payload: { sessionId, broadcast, json } };
+    }
+    case 'moq-track-name': {
+      const raw = check.object(head.payload, at, ['sessionId', 'alias', 'name']);
+      if (!raw) return undefined;
+      const sessionId = check.integer(raw.sessionId, `${at}.sessionId`);
+      const alias = check.integer(raw.alias, `${at}.alias`);
+      const name = check.string(raw.name, `${at}.name`, PROTOCOL_LIMITS.url);
+      return sessionId === undefined || alias === undefined || name === undefined ? undefined : { v, type: head.type, id, payload: { sessionId, alias, name } };
     }
     case 'moqt-version': {
       const raw = check.object(head.payload, at, ['sessionId', 'draft', 'source', 'lite']);

@@ -104,9 +104,10 @@ function characterEnd(data: Uint8Array, end: number): number {
 const regexKey = (match: RuleMatch): string => `${match.regexFlags ?? ''}/${match.regex ?? ''}`;
 
 function matchesObject(match: MoqtMatch, info: MoqtObjectInfo | undefined): boolean {
-  // A rule about objects never matches a plain chunk: a session with another draft, a fetch stream, a padding stream.
+  // A rule about objects never matches a plain chunk: a session with another draft, a padding stream.
   if (!info) return false;
-  if (match.trackAlias !== undefined && info.trackAlias !== match.trackAlias) return false;
+  // A fetch object has no track alias: a rule on an alias never matches it, a rule on a track name does.
+  if (match.trackAlias !== undefined && (info.fetch !== undefined || info.trackAlias !== match.trackAlias)) return false;
   if (match.track !== undefined && info.track !== match.track) return false;
   if (match.keyframe !== undefined && info.key !== match.keyframe) return false;
   if (match.groupMin !== undefined && info.group < match.groupMin) return false;

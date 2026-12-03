@@ -10,12 +10,29 @@ All notable changes to this project are written here. The format follows
 - `pnpm docs:gif` makes the demo GIF of the README from the real panel and the local demo.
 
 ### Fixed
+- Fetch streams (drafts 11 to 23) are cut into objects: the Monitor, a recording and the `.moqtrace` export now have their
+  objects, with the track of their FETCH (#15).
+- The Tracks view reads the catalog of IETF MoQT sessions: a JSON object on a track with `catalog` in its name, from a subgroup
+  stream or a FETCH. The catalog parser also reads the `tracks` list shape (#16).
+- A recording of an IETF MoQT session that starts while the session is open begins each track at the first new subgroup stream
+  with a key frame. Before, it held media from the start of the session, then a hole, so a replay stalled (#17).
+  The stream of an init segment (`ftyp`, `moov`), sent once when the session starts, is kept, so the player of a replay does
+  not wait for it. So is the stream of a JSON catalog that comes before the answer that names its track.
+- Key frames of CMAF fragments that start with a `styp` box are found.
+- A replay of an IETF session with one control stream (drafts up to 16) answers the setup of the app. Before, the app
+  waited for ever in its setup.
+- IETF MoQT: frames that come before the SUBSCRIBE_OK of their track alias now count in the named track, in Tracks, the
+  Monitor and the summary of a recording, not in a second `alias N` track. A track whose only object came first (an init
+  segment) gets its name too.
+- A track that no catalog names gets its kind from its frames (rare key frames: video; only key frames: audio), so the quick
+  tests on video and audio work with players that ask for no catalog.
 - A replay reaches sessions that an app opens in a worker: Play now also arms each instrumented worker, and a worker that
   starts later (#25). When the app opened one session in the page and one in a worker to the same server (a player in the
   page, a reader in a worker), the Record card holds both, and Play plays each part on its own side: before, both sessions
   got the same part, so the player waited for ever.
 
 ### Changed
+- A package loaded from `dist/` names its DevTools tab **Sluice LOCAL**, so it is easy to tell from the store install.
 - The README links to the Chrome Web Store and shows the state of CI.
 - The README opens with a demo GIF and a short "Why Sluice", and has a table of what each part was tested with.
 

@@ -317,6 +317,9 @@ export function createChannel(nonce: string, env: ChannelEnv, inWorker = false):
       moqCatalog(session, broadcast, json) {
         if (capture) send('moq-catalog', { sessionId: session.id, broadcast: broadcast.slice(0, PROTOCOL_LIMITS.url), json });
       },
+      moqTrackName(session, alias, name) {
+        if (capture) send('moq-track-name', { sessionId: session.id, alias, name: name.slice(0, PROTOCOL_LIMITS.url) });
+      },
       connectionAction(session, action, streamId) {
         const safe = action.type === 'close-session' ? { ...action, reason: action.reason.slice(0, PROTOCOL_LIMITS.closeReason) } : action;
         send('connection-event', { sessionId: session.id, action: safe, streamId, at: env.now() });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCatalog, type Rendition } from '../../shared/catalog';
 import { createLiteTracker } from '../moqt/lite';
-import { analyzeFrame } from '../moqt/media';
+import { analyzeFrame, isInitSegment, looksLikeJson } from '../moqt/media';
 
 const fromHex = (hex: string): Uint8Array<ArrayBuffer> => Uint8Array.from((hex.match(/../g) ?? []).map((b) => parseInt(b, 16)));
 const legacyAvc: Rendition = { name: '2.avc3', kind: 'video', codec: 'avc3.64001f', container: 'legacy' };
@@ -88,5 +88,63 @@ describe('catalog', () => {
     expect(seen.length).toBe(1);
     expect(tracker.frameFacts(video, frame).key).toBe(true);
     expect(tracker.frameFacts({ broadcast: 'other', name: '2.avc3' }, frame).key).toBeUndefined();
+  });
+});
+
+describe('catalog with a tracks list (IETF MoQT sessions)', () => {
+  const msf = JSON.stringify({
+    version: 1,
+    tracks: [
+      { name: 'video-1080', packaging: 'cmaf', role: 'video', codec: 'avc1.640028', width: 1920, height: 1080, framerate: 30, bitrate: 6_000_000, initData: 'AAAA' },
+      { name: 'audio-en', packaging: 'cmaf', role: 'audio', codec: 'mp4a.40.2', bitrate: 128_000, samplerate: 48_000, channelConfig: '2' },
+      { name: 'no-role', codec: 'opus', samplerate: 48_000, channelConfig: 1 },
+      { name: 'unknown', codec: 'x' },
+    ],
+  });
+
+  it('reads name, codec, size, bitrate, sample rate and channels', () => {
+    expect(parseCatalog(msf)).toEqual([
+      { name: 'video-1080', kind: 'video', codec: 'avc1.640028', container: 'cmaf', width: 1920, height: 1080, bitrate: 6_000_000 },
+      { name: 'audio-en', kind: 'audio', codec: 'mp4a.40.2', container: 'cmaf', bitrate: 128_000, sampleRate: 48_000, channels: 2 },
+      { name: 'no-role', kind: 'audio', codec: 'opus', container: '', sampleRate: 48_000, channels: 1 },
+    ]);
+  });
+
+  it('is null for a tracks list with nothing it can read', () => {
+    expect(parseCatalog(JSON.stringify({ tracks: [{ name: 'x' }, 7, null] }))).toBeNull();
+  });
+});
+
+describe('CMAF fragment that starts with styp', () => {
+  const box = (type: string, body: number[]): number[] => {
+    const size = 8 + body.length;
+    return [size >>> 24, (size >> 16) & 0xff, (size >> 8) & 0xff, size & 0xff, ...Array.from(type, (c) => c.charCodeAt(0)), ...body];
+  };
+  const u32 = (n: number): number[] => [n >>> 24, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
+  // trun flags 0x000205: data offset, first sample flags, sample sizes. tfhd flags 0x020020: default base is moof, default flags.
+  const fragment = (firstFlags: number): Uint8Array => {
+    const tfhd = box('tfhd', [...u32(0x020020), ...u32(1), ...u32(0x01010000)]);
+    const trun = box('trun', [...u32(0x000205), ...u32(1), ...u32(0), ...u32(firstFlags), ...u32(10)]);
+    return Uint8Array.from([...box('styp', Array.from('cmfscmfs', (c) => c.charCodeAt(0))), ...box('moof', box('traf', [...tfhd, ...trun])), ...box('mdat', [1, 2])]);
+  };
+
+  it('finds the key frame from the first sample flags, after the styp box', () => {
+    expect(analyzeFrame(fragment(0x02000000), undefined)).toEqual({ key: true });
+    expect(analyzeFrame(fragment(0x01010000), undefined)).toEqual({ key: false });
+  });
+
+  it('knows an init segment, which is not media to skip', () => {
+    expect(isInitSegment(Uint8Array.from([...box('ftyp', Array.from('isom', (c) => c.charCodeAt(0))), ...box('moov', [])]))).toBe(true);
+    expect(isInitSegment(Uint8Array.from(box('moov', [])))).toBe(true);
+    expect(isInitSegment(fragment(0x02000000))).toBe(false);
+    expect(isInitSegment(Uint8Array.from([0, 0, 0]))).toBe(false);
+  });
+
+  it('knows a JSON catalog from its first bytes', () => {
+    const text = (value: string): Uint8Array => new TextEncoder().encode(value);
+    expect(looksLikeJson(text(' {"tracks":[]}'))).toBe(true);
+    expect(looksLikeJson(text('[1]'))).toBe(true);
+    expect(looksLikeJson(fragment(0x02000000))).toBe(false);
+    expect(looksLikeJson(new Uint8Array(0))).toBe(false);
   });
 });
