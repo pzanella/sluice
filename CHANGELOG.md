@@ -26,6 +26,10 @@ All notable changes to this project are written here. The format follows
   segment) gets its name too.
 - A track that no catalog names gets its kind from its frames (rare key frames: video; only key frames: audio), so the quick
   tests on video and audio work with players that ask for no catalog.
+- A replay reaches sessions that an app opens in a worker: Play now also arms each instrumented worker, and a worker that
+  starts later (#25). When the app opened one session in the page and one in a worker to the same server (a player in the
+  page, a reader in a worker), the Record card holds both, and Play plays each part on its own side: before, both sessions
+  got the same part, so the player waited for ever.
 
 ### Changed
 - A package loaded from `dist/` names its DevTools tab **Sluice LOCAL**, so it is easy to tell from the store install.

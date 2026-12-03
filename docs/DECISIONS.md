@@ -211,3 +211,8 @@ stream whose first frame is a key frame (read from the CMAF `moof`, or from the 
 after Start and nothing before it. When the frames of a track do not say, it begins at the next group. Subgroup streams are
 media, so they are never in the start of the session; a catalog track, a fetch stream and a stream whose first object is a
 CMAF init segment (`ftyp` or `moov`) or a JSON object (a catalog that came before the SUBSCRIBE_OK that names it) are: a player that has no init segment does not start.
+
+**ADR-63 — Play gives each side its own part.** An app can open one session in the page and one in a worker to the same server,
+for example a player in the page and a reader in a worker. A replay picks its trace by URL only, so both sessions got the same
+trace, and the player got the answers of the reader. Play now sends the part of the page and the part of the worker together,
+each one marked for its side, and a side with no part for a Play stops what it had armed.

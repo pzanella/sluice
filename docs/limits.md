@@ -35,7 +35,7 @@ What Sluice cannot do, or does with limits. The README lists the main ones.
   sends. A recording started in the middle of a session keeps the start of the session, but no media of it: media starts at the
   first whole group after Start recording, so up to one group is missing (ADR-34, ADR-35). The start of the session plays fast
   (ADR-39). Only what the app read during the recording is in it, up to 32 MiB. A session that starts before you click Play, also at page
-  load, is live. Sessions in workers are recorded, but they do not play. A recording holds full payloads: treat its file as private.
+  load, is live. Sessions in workers are recorded and play too, but the box on the page does not show for them. A recording holds full payloads: treat its file as private.
 - **Inject reaches only the app** (ADR-17). The server never sees the message, and rules do not change it. It works only on a
   session where the app already reads that kind of message. A new bidi stream or data in an existing stream cannot be sent. A
   datagram can be larger than the real limit of the connection, and it is not lost as a real one can be. "Queued" does not
