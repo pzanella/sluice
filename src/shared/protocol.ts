@@ -67,7 +67,7 @@ export interface TrafficItem {
   /** What the app wrote, not what it received. */
   outgoing?: true;
   /** Set when this is one MoQT object, and the size and preview are of its payload. */
-  moqt?: { trackAlias: number; group: number; subgroup: number | null; object: number; track?: string; key?: boolean; mediaUs?: number };
+  moqt?: { trackAlias: number; fetch?: number; group: number; subgroup: number | null; object: number; track?: string; key?: boolean; mediaUs?: number };
   delayMs: number;
   /** Base64 of the first bytes of the chunk. */
   preview: string;
@@ -364,13 +364,14 @@ function trafficItem(check: Check, value: unknown, path: string): TrafficItem | 
   if (raw.outgoing !== undefined && raw.outgoing !== true) check.fail(`${path}.outgoing`, 'must be true');
   let moqt: TrafficItem['moqt'];
   if (raw.moqt !== undefined) {
-    const fields = check.object(raw.moqt, `${path}.moqt`, ['trackAlias', 'group', 'subgroup', 'object', 'track', 'key', 'mediaUs']);
+    const fields = check.object(raw.moqt, `${path}.moqt`, ['trackAlias', 'fetch', 'group', 'subgroup', 'object', 'track', 'key', 'mediaUs']);
     if (fields) {
       moqt = {
         trackAlias: check.integer(fields.trackAlias, `${path}.moqt.trackAlias`) as number,
         group: check.integer(fields.group, `${path}.moqt.group`) as number,
         subgroup: fields.subgroup === null ? null : (check.integer(fields.subgroup, `${path}.moqt.subgroup`) as number),
         object: check.integer(fields.object, `${path}.moqt.object`) as number,
+        ...(fields.fetch === undefined ? {} : { fetch: check.integer(fields.fetch, `${path}.moqt.fetch`) as number }),
         ...(fields.key === undefined ? {} : { key: check.boolean(fields.key, `${path}.moqt.key`) as boolean }),
         ...(fields.mediaUs === undefined ? {} : { mediaUs: check.integer(fields.mediaUs, `${path}.moqt.mediaUs`) as number }),
         ...(fields.track === undefined ? {} : { track: check.string(fields.track, `${path}.moqt.track`, PROTOCOL_LIMITS.url) as string }),

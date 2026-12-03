@@ -11,10 +11,12 @@ import { OBJECT_DRAFTS } from '../shared/rules';
 import { wrapWritable } from './outgoing';
 import { createOverlay, type Overlay } from './overlay';
 import { createLiteTracker, LITE_VERSIONS, type LiteTracker } from './moqt/lite';
-import { createDatagramFramer, createSubgroupFramer, type ObjectFramer, type ObjectUnit } from './moqt/objects';
+import { createUniFramer } from './moqt/fetch';
+import { analyzeFrame, isInitSegment, looksLikeJson } from './moqt/media';
+import { createDatagramFramer, readSubgroupStart, type ObjectFramer, type ObjectUnit } from './moqt/objects';
 import { createIetfTracker, type IetfTracker } from './moqt/control';
 import { createSetupReader, versionFromOffer, versionFromProtocol, type MoqtVersion } from './moqt/version';
-import { createRecorder, type Recording } from './recorder';
+import { createRecorder, type Recording, type StreamGroup } from './recorder';
 import { createReplaySession, type ReplaySession } from './replay';
 import { createPipeline, createStats, type ChunkContext, type Pipeline, type PipelineResult, type Stats } from './pipeline';
 import { proxyPlatform } from './proxy';
@@ -102,6 +104,8 @@ interface Session extends SessionInfo {
   readSetup?: ReturnType<typeof createSetupReader> | null;
   /** Uni streams of a moq-lite session: true for media. */
   mediaStreams?: Map<number, boolean>;
+  /** IETF MoQT: the track, group and start of each open subgroup stream, null for other streams (ADR-62). */
+  streamGroups?: Map<number, StreamGroup | null>;
   /** Set when the app first reads this kind of message: before that, there is nothing to add to. */
   injectDatagram?: (data: Uint8Array<ArrayBuffer>) => InjectFailure | null;
   injectUni?: (stream: ReadableStream) => InjectFailure | null;
@@ -194,9 +198,15 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
   const withNames = (framer: ObjectFramer, tracker: IetfTracker): ObjectFramer => {
     const name = (units: ObjectUnit[]): ObjectUnit[] => {
       for (const unit of units) {
-        if (unit.moqt && unit.moqt.track === undefined) {
+        // A fetch object got its name from its FETCH: its alias field holds a request ID.
+        if (unit.moqt && unit.moqt.track === undefined && unit.moqt.fetch === undefined) {
           const track = tracker.nameOf(unit.moqt.trackAlias);
           if (track !== undefined) unit.moqt.track = track;
+        }
+        if (unit.moqt && !unit.bypass) {
+          const facts = tracker.object(unit.moqt, unit.payload);
+          if (facts.key !== undefined) unit.moqt.key = facts.key;
+          if (facts.mediaUs !== undefined) unit.moqt.mediaUs = facts.mediaUs;
         }
       }
       return units;
@@ -213,7 +223,10 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
       });
     }
     else if (version.draft !== null && OBJECT_DRAFTS.has(version.draft)) {
-      session.ietf = createIetfTracker(version.draft);
+      session.ietf = createIetfTracker(version.draft, undefined, (namespace, json) => {
+        session.catalogs = { ...session.catalogs, [namespace]: json };
+        emit((events) => events.moqCatalog?.(session, namespace, json));
+      });
       session.ietf.onName((alias, name) => emit((events) => events.moqTrackName?.(session, alias, name)));
     }
     session.readSetup = null;
@@ -255,7 +268,23 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
             } else media = seen ?? false;
             if (fin) session.mediaStreams?.delete(meta.streamId);
           }
-          if (!session.replaying) recorder.add(session, { kind: meta.kind, streamId: meta.streamId, origin: meta.origin, data, fin }, media);
+          // On its first bytes, an IETF uni stream says its track and group, and if its first frame is a key frame. Not a catalog (by its name, or JSON when the name comes later) or an init segment: those stay in the start of the session, as a player needs them first.
+          let group: StreamGroup | null = null;
+          const draft = session.moqt?.draft;
+          if (meta.kind === 'uni' && meta.streamId !== null && session.ietf && draft !== null && draft !== undefined) {
+            const seen = session.streamGroups?.get(meta.streamId);
+            if (seen === undefined && data) {
+              const start = readSubgroupStart(data, draft);
+              const name = start ? session.ietf.nameOf(start.trackAlias) : undefined;
+              group =
+                start && !name?.includes('catalog') && !(start.payload !== null && (isInitSegment(start.payload) || looksLikeJson(start.payload)))
+                  ? { track: start.trackAlias, group: start.group, start: start.payload !== null && analyzeFrame(start.payload, undefined).key === true }
+                  : null;
+              (session.streamGroups ??= new Map()).set(meta.streamId, group);
+            } else group = seen ?? null;
+            if (fin) session.streamGroups?.delete(meta.streamId);
+          }
+          if (!session.replaying) recorder.add(session, { kind: meta.kind, streamId: meta.streamId, origin: meta.origin, data, fin }, media, group ?? undefined);
         }
       },
       run: runWithStall,
@@ -268,7 +297,8 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
         if (!objectView && !recorder.on && !overlays.has(meta.sessionId) && !config.rules.some((rule) => rule.enabled !== false && rule.match?.moqt)) return null;
         if (session?.lite) return meta.kind === 'uni' ? session.lite.groupFramer() : null;
         if (draft === null || draft === undefined || !OBJECT_DRAFTS.has(draft)) return null;
-        const framer = meta.kind === 'datagram' ? createDatagramFramer(draft) : createSubgroupFramer(draft);
+        const ietf = session?.ietf;
+        const framer = meta.kind === 'datagram' ? createDatagramFramer(draft) : createUniFramer(draft, ietf ? (id) => ietf.fetchOf(id) : undefined);
         return session?.ietf ? withNames(framer, session.ietf) : framer;
       },
       onChunk: (byteLength) => {

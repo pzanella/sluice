@@ -568,12 +568,13 @@ export class PanelStore {
     else if (item.streamId !== null) this.addStream(session, { streamId: item.streamId, kind: item.kind, origin: null });
     // IETF objects have a name once SUBSCRIBE went by (ADR-45). Before that, the alias stands in.
     if (item.moqt && !item.outgoing) {
-      const { trackAlias } = item.moqt;
-      // A frame with no name gets the one the panel already knows for its alias: names and frames travel apart.
-      const track = item.moqt.track ?? session.aliasNames?.get(trackAlias);
+      const { trackAlias, fetch } = item.moqt;
+      // A frame with no name gets the one the panel already knows for its alias: names and frames travel apart. A fetch object
+      // carries a request ID, not an alias.
+      const track = item.moqt.track ?? (fetch === undefined ? session.aliasNames?.get(trackAlias) : undefined);
       // IETF: objects can come before the SUBSCRIBE_OK that gives the name of their alias. Those first frames go to the named track.
-      if (track !== undefined) this.renameTrack(session, `alias ${trackAlias}`, track);
-      this.addToTrack(session, track ?? `alias ${trackAlias}`, item);
+      if (track !== undefined && fetch === undefined) this.renameTrack(session, `alias ${trackAlias}`, track);
+      this.addToTrack(session, track ?? (fetch === undefined ? `alias ${trackAlias}` : `fetch ${fetch}`), item);
     }
     this.rows.push({ n: this.nextRow++, sessionKey: session.key, item });
     // Remove in steps: removing one row for each new row would move the whole array each time.

@@ -144,6 +144,33 @@ describe('.moqtrace export (ADR-57)', () => {
     expect(summary.objects).toBe(payloads.length);
   });
 
+  it('writes a fetch stream of draft 18 with its request ID and its objects, also when it comes before the answer', () => {
+    const u16 = (n: number): number[] => [n >> 8, n & 0xff];
+    // FETCH: request 2, standalone, namespace (demo), name catalog, start 0/0, end 1/0, no parameters.
+    const fetchBody = [2, 1, 1, ...text('demo'), ...text('catalog'), 0, 0, 1, 0, 0];
+    const json = Array.from('{"a":1}', (c) => c.charCodeAt(0));
+    const trace: TraceFile = {
+      format: 'sluice-trace',
+      version: 1,
+      url: 'https://relay.test/moq',
+      protocol: 'moqt-18',
+      close: null,
+      events: [
+        // FETCH_HEADER of request 2, one object: group 0, object 0, subgroup 0, priority 0x80.
+        { t: 2, kind: 'uni', streamId: 9, origin: 'remote', data: b64([0x05, 2, 0x1c, 0, 0, 0x80, json.length, ...json]), fin: true },
+        { t: 3, kind: 'bidi', streamId: 4, origin: 'local', data: b64([0x18, ...u16(4), 0, 0, 0, 0]), fin: false, sent: b64([0x16, ...u16(fetchBody.length), ...fetchBody]) },
+      ],
+    };
+    const events = readMoqtrace(traceToMoqtrace(trace) as Uint8Array)?.segments[0]?.events ?? [];
+    expect(events.find((event) => event.e === 1)).toMatchObject({ sid: 9, st: 2, fri: 2 });
+    expect(events.find((event) => event.e === 3)).toMatchObject({ sid: 9, g: 0, o: 0, sg: 0 });
+    expect([...(events.find((event) => event.e === 4)?.pl as Uint8Array)]).toEqual(json);
+    expect(events.find((event) => event.e === 0 && event.mt === 0x16)?.msg).toEqual({ request_id: 2, fetch_type: 1, track_namespace: ['demo'], track_name: 'catalog' });
+    const read = readMoqtrace(traceToMoqtrace(trace) as Uint8Array);
+    const { messages } = moqtraceToMessages(read as NonNullable<typeof read>, 'doc', 'x');
+    expect(objectsOf(messages).map((item) => item.moqt)).toEqual([{ trackAlias: 2, fetch: 2, group: 0, subgroup: 0, object: 0, track: 'catalog' }]);
+  });
+
   it('gives datagrams IDs from 2^62 up, as the format asks', () => {
     // Draft 16 object datagram: type 0x00, alias 9, group 8, object 0, priority, payload.
     const trace: TraceFile = { format: 'sluice-trace', version: 1, url: 'https://relay.test/moq', protocol: 'moqt-16', close: null, events: [{ t: 1, kind: 'datagram', streamId: null, origin: 'remote', data: b64([0x00, 9, 8, 0, 0x80, 0x61]), fin: false }] };

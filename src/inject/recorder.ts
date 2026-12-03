@@ -5,6 +5,16 @@ import { TRACE_MAX_TRACKS, TRACE_SENT_BYTES, type TraceSummary } from '../shared
 /** A long recording must not fill the memory of the page. Past this, it stops and says so. */
 export const MAX_RECORD_BYTES = 32 * 1024 * 1024;
 
+/**
+ * An IETF MoQT subgroup stream: its track, its group, and if a player can start on it (its first frame is a key frame). A group is
+ * many such streams, so a recording starts each track at the first new stream where a player can start (ADR-62).
+ */
+export interface StreamGroup {
+  track: number;
+  group: number;
+  start: boolean;
+}
+
 interface RecordedEvent {
   sessionId: number;
   t: number;
@@ -33,6 +43,7 @@ interface RecordedSession {
 interface NotedObject {
   track?: string;
   trackAlias: number;
+  fetch?: number;
   group: number;
   key?: boolean;
   mediaUs?: number;
@@ -48,7 +59,7 @@ interface Recorder {
   readonly on: boolean;
   start(): void;
   /** `media`: a stream of a media track. It is not kept in the start of the session, as old media then new media plays badly (ADR-35). */
-  add(session: { id: number; url: string; startedAt: number; protocol?: string }, event: Omit<RecordedEvent, 'sessionId' | 't'>, media?: boolean): void;
+  add(session: { id: number; url: string; startedAt: number; protocol?: string }, event: Omit<RecordedEvent, 'sessionId' | 't'>, media?: boolean, group?: StreamGroup): void;
   sessionClosed(session: { id: number; url: string; startedAt: number }, info: { closeCode?: number; reason?: string } | null): void;
   /** What the app wrote on a stream it opened. Only the first bytes are kept. */
   sent(sessionId: number, streamId: number, data: Uint8Array): void;
@@ -79,6 +90,10 @@ export function createRecorder(now: () => number): Recorder {
   const skipped = new Map<number, number>();
   /** Streams of open sessions, so a recording skips those that it would get in part. */
   const streams = new Map<string, { lost: boolean; media: boolean; skip: boolean }>();
+  /** IETF MoQT, by session and track alias: the newest group seen, that group when the recording started, and the tracks it began. */
+  const latestGroup = new Map<string, number>();
+  const startGroup = new Map<string, number>();
+  const began = new Set<string>();
   const streamKey = (sessionId: number, event: { kind: string; streamId: number | null; origin: string }): string | null =>
     event.streamId === null ? null : `${sessionId} ${event.kind} ${event.origin} ${event.streamId}`;
   let bytes = 0;
@@ -96,6 +111,8 @@ export function createRecorder(now: () => number): Recorder {
     minUs: number;
     maxUs: number;
     alias: number;
+    /** A fetch row: its `alias` holds a request ID. */
+    fetch: boolean;
   }
   /** The first bytes that the app wrote on each stream it opened, by session and stream. Kept while the session lives. */
   const sentBytes = new Map<string, Uint8Array<ArrayBuffer>>();
@@ -126,6 +143,9 @@ export function createRecorder(now: () => number): Recorder {
       counted.clear();
       startedAt = now();
       for (const state of streams.values()) state.skip = state.lost || state.media;
+      startGroup.clear();
+      began.clear();
+      for (const [key, group] of latestGroup) startGroup.set(key, group);
       for (const { session, events: head } of heads.values()) {
         known(session);
         // Only whole streams: a part of a stream is bytes that the app cannot read.
@@ -147,12 +167,23 @@ export function createRecorder(now: () => number): Recorder {
         skipped.set(session.id, Math.max(0, now() - session.startedAt - at));
       }
     },
-    add(session, event, media = false) {
+    add(session, event, media = false, group) {
       const size = event.data?.byteLength ?? 0;
       const key = streamKey(session.id, event);
       let state = key === null ? undefined : streams.get(key);
       if (key !== null && !state) {
-        state = { lost: false, media, skip: false };
+        // An IETF subgroup stream is media: not in the start of the session.
+        state = { lost: false, media: media || group !== undefined, skip: false };
+        if (group) {
+          const track = `${session.id} ${group.track}`;
+          latestGroup.set(track, Math.max(group.group, latestGroup.get(track) ?? group.group));
+          // During a recording, a track begins at a stream where a player can start, or at a new group when its frames do not say.
+          if (on && !began.has(track)) {
+            const before = startGroup.get(track);
+            if (group.start || before === undefined || group.group > before) began.add(track);
+            else state.skip = true;
+          }
+        }
         streams.set(key, state);
       }
       // A copy: the original goes to the app, which takes the buffer.
@@ -190,6 +221,8 @@ export function createRecorder(now: () => number): Recorder {
       const head = heads.get(session.id);
       if (head) headBytes -= head.bytes;
       heads.delete(session.id);
+      for (const map of [latestGroup, startGroup]) for (const key of [...map.keys()]) if (key.startsWith(`${session.id} `)) map.delete(key);
+      for (const key of [...began]) if (key.startsWith(`${session.id} `)) began.delete(key);
       for (const key of [...streams.keys()]) if (key.startsWith(`${session.id} `)) streams.delete(key);
       for (const key of [...sentBytes.keys()]) if (key.startsWith(`${session.id} `)) sentBytes.delete(key);
       if (on && info) known(session).close = { t: now() - session.startedAt - (skipped.get(session.id) ?? 0), closeCode: info.closeCode ?? 0, reason: info.reason ?? '' };
@@ -209,11 +242,11 @@ export function createRecorder(now: () => number): Recorder {
       if (key !== null && streams.get(key)?.skip) return;
       let tracks = counted.get(sessionId);
       if (!tracks) counted.set(sessionId, (tracks = new Map()));
-      const name = object.track ?? `alias ${object.trackAlias}`;
+      const name = object.track ?? (object.fetch === undefined ? `alias ${object.trackAlias}` : `fetch ${object.fetch}`);
       let row = tracks.get(name);
       if (!row) {
         if (tracks.size >= TRACE_MAX_TRACKS) return;
-        row = { groups: new Set(), firstGroup: object.group, lastGroup: object.group, frames: 0, keyframes: 0, bytes: 0, minUs: Infinity, maxUs: -Infinity, alias: object.trackAlias };
+        row = { groups: new Set(), firstGroup: object.group, lastGroup: object.group, frames: 0, keyframes: 0, bytes: 0, minUs: Infinity, maxUs: -Infinity, alias: object.trackAlias, fetch: object.fetch !== undefined };
         tracks.set(name, row);
       }
       if (row.groups.size < MAX_GROUPS) row.groups.add(object.group);
@@ -235,7 +268,7 @@ export function createRecorder(now: () => number): Recorder {
       for (const [sessionId, tracks] of counted) {
         for (const [name, row] of [...tracks]) {
           if (!name.startsWith('alias ')) continue;
-          const named = [...tracks].find(([other, c]) => other !== name && !other.startsWith('alias ') && c.alias === row.alias);
+          const named = [...tracks].find(([other, c]) => other !== name && !other.startsWith('alias ') && !c.fetch && c.alias === row.alias);
           if (!named) {
             // No frame came with the name, but the session knows it now.
             const late = nameOf?.(sessionId, row.alias);

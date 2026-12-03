@@ -4,7 +4,8 @@
 import { base64ToBytes, type TraceFile } from '../shared/protocol';
 import { createIetfTracker, type ControlMessage } from '../inject/moqt/control';
 import { createLiteTracker } from '../inject/moqt/lite';
-import { createDatagramFramer, createSubgroupFramer, type ObjectFramer, type ObjectUnit } from '../inject/moqt/objects';
+import { createUniFramer } from '../inject/moqt/fetch';
+import { createDatagramFramer, type ObjectFramer, type ObjectUnit } from '../inject/moqt/objects';
 import { readRequest } from '../inject/moqt/request';
 import { parseServerSetup, versionFromProtocol } from '../inject/moqt/version';
 
@@ -21,6 +22,7 @@ const RECEIVED = 1;
 /** Stream types of the format. */
 const SUBGROUP = 0;
 const DATAGRAM = 1;
+const FETCH = 2;
 /** moq-lite: a stream of the app that starts with this type asks for a track. */
 const LITE_SUBSCRIBE = 2;
 
@@ -120,9 +122,14 @@ function sessionOf(trace: TraceFile, emit: (event: Record<string, Value>) => voi
   const ietf = createIetfTracker(draft, (message: ControlMessage) =>
     emit({ e: EVENT.control, sid: message.streamId, d: message.local ? SENT : RECEIVED, mt: message.type, msg: message.fields, raw: message.raw }),
   );
+  // A fetch stream can come in the recording before the answer on the stream of its FETCH, so all FETCH messages are read first.
+  const requests = createIetfTracker(draft);
+  for (const event of trace.events) {
+    if (event.kind === 'bidi' && event.origin === 'local' && event.streamId !== null && event.sent) requests.sent(event.streamId, base64ToBytes(event.sent));
+  }
   return {
     protocol: `moq-transport-${draft}`,
-    framer: () => createSubgroupFramer(draft),
+    framer: () => createUniFramer(draft, (id) => requests.fetchOf(id)),
     datagrams: createDatagramFramer(draft),
     control: (streamId, sent, received) => {
       if (sent) ietf.sent(streamId, sent);
@@ -153,8 +160,9 @@ export function traceToMoqtrace(trace: TraceFile): Uint8Array<ArrayBuffer> | nul
   const objects = (sid: number | bigint, units: ObjectUnit[]): void => {
     for (const unit of units) {
       if (!unit.moqt || unit.bypass) continue;
-      const { group: g, object: o } = unit.moqt;
-      emit({ e: EVENT.objectHeader, sid, g, o, os: 0 });
+      const { group: g, object: o, subgroup, fetch } = unit.moqt;
+      // On a fetch stream each object says its own subgroup.
+      emit({ e: EVENT.objectHeader, sid, g, o, os: 0, ...(fetch !== undefined && subgroup !== null ? { sg: subgroup } : {}) });
       emit({ e: EVENT.objectPayload, sid, g, o, sz: unit.payload.length, pl: unit.payload });
     }
   };
@@ -192,8 +200,10 @@ export function traceToMoqtrace(trace: TraceFile): Uint8Array<ArrayBuffer> | nul
           e: EVENT.streamOpen,
           sid,
           d: event.origin === 'local' ? SENT : RECEIVED,
-          st: SUBGROUP,
-          ...(info ? { ta: info.trackAlias, g: info.group, ...(info.subgroup !== null ? { sg: info.subgroup } : {}) } : {}),
+          // A fetch stream has no track alias: its request ID says the track.
+          ...(info?.fetch !== undefined
+            ? { st: FETCH, fri: info.fetch }
+            : { st: SUBGROUP, ...(info ? { ta: info.trackAlias, g: info.group, ...(info.subgroup !== null ? { sg: info.subgroup } : {}) } : {}) }),
         });
       }
       objects(sid, units);
