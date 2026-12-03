@@ -12,10 +12,11 @@ import { wrapWritable } from './outgoing';
 import { createOverlay, type Overlay } from './overlay';
 import { createLiteTracker, LITE_VERSIONS, type LiteTracker } from './moqt/lite';
 import { createUniFramer } from './moqt/fetch';
-import { createDatagramFramer, type ObjectFramer, type ObjectUnit } from './moqt/objects';
+import { analyzeFrame, isInitSegment, looksLikeJson } from './moqt/media';
+import { createDatagramFramer, readSubgroupStart, type ObjectFramer, type ObjectUnit } from './moqt/objects';
 import { createIetfTracker, type IetfTracker } from './moqt/control';
 import { createSetupReader, versionFromOffer, versionFromProtocol, type MoqtVersion } from './moqt/version';
-import { createRecorder, type Recording } from './recorder';
+import { createRecorder, type Recording, type StreamGroup } from './recorder';
 import { createReplaySession, type ReplaySession } from './replay';
 import { createPipeline, createStats, type ChunkContext, type Pipeline, type PipelineResult, type Stats } from './pipeline';
 import { proxyPlatform } from './proxy';
@@ -101,6 +102,8 @@ interface Session extends SessionInfo {
   readSetup?: ReturnType<typeof createSetupReader> | null;
   /** Uni streams of a moq-lite session: true for media. */
   mediaStreams?: Map<number, boolean>;
+  /** IETF MoQT: the track, group and start of each open subgroup stream, null for other streams (ADR-62). */
+  streamGroups?: Map<number, StreamGroup | null>;
   /** Set when the app first reads this kind of message: before that, there is nothing to add to. */
   injectDatagram?: (data: Uint8Array<ArrayBuffer>) => InjectFailure | null;
   injectUni?: (stream: ReadableStream) => InjectFailure | null;
@@ -262,7 +265,23 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
             } else media = seen ?? false;
             if (fin) session.mediaStreams?.delete(meta.streamId);
           }
-          if (!session.replaying) recorder.add(session, { kind: meta.kind, streamId: meta.streamId, origin: meta.origin, data, fin }, media);
+          // On its first bytes, an IETF uni stream says its track and group, and if its first frame is a key frame. Not a catalog (by its name, or JSON when the name comes later) or an init segment: those stay in the start of the session, as a player needs them first.
+          let group: StreamGroup | null = null;
+          const draft = session.moqt?.draft;
+          if (meta.kind === 'uni' && meta.streamId !== null && session.ietf && draft !== null && draft !== undefined) {
+            const seen = session.streamGroups?.get(meta.streamId);
+            if (seen === undefined && data) {
+              const start = readSubgroupStart(data, draft);
+              const name = start ? session.ietf.nameOf(start.trackAlias) : undefined;
+              group =
+                start && !name?.includes('catalog') && !(start.payload !== null && (isInitSegment(start.payload) || looksLikeJson(start.payload)))
+                  ? { track: start.trackAlias, group: start.group, start: start.payload !== null && analyzeFrame(start.payload, undefined).key === true }
+                  : null;
+              (session.streamGroups ??= new Map()).set(meta.streamId, group);
+            } else group = seen ?? null;
+            if (fin) session.streamGroups?.delete(meta.streamId);
+          }
+          if (!session.replaying) recorder.add(session, { kind: meta.kind, streamId: meta.streamId, origin: meta.origin, data, fin }, media, group ?? undefined);
         }
       },
       run: runWithStall,

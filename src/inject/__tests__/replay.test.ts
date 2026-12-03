@@ -317,6 +317,62 @@ describe('recording an open session (ADR-34)', () => {
   });
 });
 
+describe('recording an open IETF session (ADR-62)', () => {
+  const session = { id: 1, url: 'https://x/', startedAt: 0 };
+  const media = (recorder: ReturnType<typeof createRecorder>, streamId: number, group: number, start: boolean, track = 7, fin = true): void =>
+    recorder.add(session, { kind: 'uni', streamId, origin: 'remote', data: new Uint8Array(4), fin }, false, { track, group, start });
+
+  it('starts each track at the first new stream with a key frame, with nothing from before', () => {
+    const recorder = createRecorder(() => 0);
+    recorder.add(session, { kind: 'bidi', streamId: 1, origin: 'local', data: new Uint8Array(2), fin: false });
+    media(recorder, 10, 4, true);
+    media(recorder, 11, 4, true, 7, false); // Open when the recording starts: only part of it would be in it.
+    recorder.start();
+    recorder.add(session, { kind: 'uni', streamId: 11, origin: 'remote', data: new Uint8Array(4), fin: true });
+    media(recorder, 12, 4, false); // No key frame first: not a place to start.
+    media(recorder, 13, 4, true);
+    media(recorder, 14, 4, false); // After the start of the track, all of it.
+    expect(recorder.stop().events.map((e) => e.streamId)).toEqual([1, 13, 14]);
+  });
+
+  it('starts a track whose frames do not say at its next group', () => {
+    const recorder = createRecorder(() => 0);
+    media(recorder, 10, 4, false);
+    recorder.start();
+    media(recorder, 11, 4, false);
+    media(recorder, 12, 5, false);
+    media(recorder, 13, 5, false);
+    expect(recorder.stop().events.map((e) => e.streamId)).toEqual([12, 13]);
+  });
+
+  it('keeps all of a track that starts during the recording, and each track on its own', () => {
+    const recorder = createRecorder(() => 0);
+    media(recorder, 10, 4, true, 7);
+    recorder.start();
+    media(recorder, 11, 2, false, 8); // A new track: its first stream.
+    media(recorder, 12, 4, false, 7);
+    media(recorder, 13, 4, true, 7);
+    expect(recorder.stop().events.map((e) => e.streamId)).toEqual([11, 13]);
+  });
+
+  it('keeps subgroup streams out of the start of the session', () => {
+    const recorder = createRecorder(() => 0);
+    media(recorder, 10, 4, true);
+    recorder.start();
+    expect(recorder.stop().events).toEqual([]);
+  });
+
+  it('keeps the stream of an init segment, sent once before the recording, in the start of the session', () => {
+    const recorder = createRecorder(() => 0);
+    // An init track (ftyp, moov) gets no group from the runtime, as for a catalog: a player cannot start without it.
+    recorder.add(session, { kind: 'uni', streamId: 9, origin: 'remote', data: new Uint8Array(4), fin: false });
+    media(recorder, 10, 4, true);
+    recorder.start();
+    media(recorder, 11, 5, true);
+    expect(recorder.stop().events.map((e) => e.streamId)).toEqual([9, 11]);
+  });
+});
+
 describe('the summary of a recording (ADR-37)', () => {
   const session = { id: 1, url: 'https://x/', startedAt: 0 };
   const uni = (streamId: number) => ({ kind: 'uni', streamId, origin: 'remote' });
@@ -620,5 +676,41 @@ describe('a replay is not recorded', () => {
     await uni.getReader().read();
     expect(runtime.stopRecording().events).toEqual([]);
     wt.close();
+  });
+});
+
+describe('a replay of an IETF session with one control stream', () => {
+  const env = { setTimeout: (run: () => void, ms: number) => setTimeout(run, ms), clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id), now: () => Date.now() };
+  const b64 = (bytes: number[]): string => btoa(String.fromCharCode(...bytes));
+  const message = (type: number, body: string): number[] => [type, 0, body.length, ...Array.from(body, (c) => c.charCodeAt(0))];
+  const setup = message(0x20, 'client-setup-app');
+  // The recording keeps the first bytes the app wrote: the setup, then the SUBSCRIBE messages after it.
+  const trace: TraceFile = {
+    format: 'sluice-trace',
+    version: 1,
+    url: 'https://relay.test/',
+    close: null,
+    events: [
+      { t: 0, kind: 'bidi', streamId: 1, origin: 'local', data: null, fin: false, sent: b64([...setup, ...message(0x03, 'ns video')]) },
+      { t: 1, kind: 'bidi', streamId: 1, origin: 'local', data: b64(message(0x21, 'server-setup')), fin: false },
+    ],
+  };
+
+  it('answers the setup of the app with the recorded server setup', async () => {
+    const session = createReplaySession(trace, env);
+    const stream = session.createBidirectionalStream();
+    const writer = stream.writable.getWriter();
+    await writer.write(Uint8Array.from(setup));
+    const { value } = await stream.readable.getReader().read();
+    expect([...(value as Uint8Array)]).toEqual(message(0x21, 'server-setup'));
+  });
+
+  it('does not answer a setup with other text', async () => {
+    const session = createReplaySession(trace, env);
+    const stream = session.createBidirectionalStream();
+    const writer = stream.writable.getWriter();
+    await writer.write(Uint8Array.from(message(0x20, 'another-app')));
+    const read = stream.readable.getReader().read();
+    expect(await Promise.race([read.then(() => 'data'), new Promise((resolve) => setTimeout(() => resolve('none'), 700))])).toBe('none');
   });
 });

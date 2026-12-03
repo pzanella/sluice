@@ -204,3 +204,10 @@ stays a step of the maintainer.
 track name from that FETCH and keep the ID in `fetch` (and in `trackAlias`, which must be a number). A rule on a track alias
 never matches them. When a rule drops or changes a fetch object, the next one is written again with all its fields, since from
 draft 15 an object can take its IDs from the object before it.
+
+**ADR-62 — An IETF recording starts each track where a player can start.** In IETF MoQT a group is many subgroup streams, and a
+group can last tens of seconds. A recording that starts in the middle of a session begins each track at the first new subgroup
+stream whose first frame is a key frame (read from the CMAF `moof`, or from the H.264 or H.265 bytes), so it holds what came
+after Start and nothing before it. When the frames of a track do not say, it begins at the next group. Subgroup streams are
+media, so they are never in the start of the session; a catalog track, a fetch stream and a stream whose first object is a
+CMAF init segment (`ftyp` or `moov`) or a JSON object (a catalog that came before the SUBSCRIBE_OK that names it) are: a player that has no init segment does not start.
