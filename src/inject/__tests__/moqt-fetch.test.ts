@@ -168,6 +168,52 @@ describe('fetch framer with properties', () => {
   });
 });
 
+describe('IETF catalog', () => {
+  const json = JSON.stringify({ version: 1, tracks: [{ name: 'video', role: 'video', codec: 'avc1', width: 640, height: 360 }] });
+  const payload = new TextEncoder().encode(json);
+
+  it('draft 18: a catalog object of a joining FETCH gives the catalog of its namespace, once', () => {
+    const found: [string, string][] = [];
+    const tracker = createIetfTracker(18, undefined, (namespace, value) => found.push([namespace, value]));
+    // SUBSCRIBE: request 2, namespace (demo), name catalog. Then a joining FETCH of it, request 4.
+    tracker.sent(0, message(0x03, [2, 1, ...text('demo'), ...text('catalog'), 0]));
+    tracker.sent(4, message(0x16, [4, 2, 2, 0, 1, 0x22, 1]));
+    const fetch = tracker.fetchOf(4);
+    expect(fetch?.track).toBe('catalog');
+    const info = { trackAlias: 4, fetch: 4, group: 0, subgroup: 0, object: 0, track: fetch?.track as string };
+    tracker.object(info, payload);
+    tracker.object(info, payload);
+    expect(found).toEqual([['demo', json]]);
+  });
+
+  it('reads nothing on another track, or a payload that is not a catalog', () => {
+    const found: string[] = [];
+    const tracker = createIetfTracker(18, undefined, (_, value) => found.push(value));
+    tracker.object({ trackAlias: 1, group: 0, subgroup: 0, object: 0, track: 'video' }, payload);
+    tracker.object({ trackAlias: 2, group: 0, subgroup: 0, object: 0, track: 'catalog' }, new TextEncoder().encode('{"a":1}'));
+    tracker.object({ trackAlias: 2, group: 0, subgroup: 0, object: 0, track: 'catalog' }, new TextEncoder().encode('not json'));
+    expect(found).toEqual([]);
+  });
+});
+
+describe('IETF frame facts', () => {
+  const box = (type: string, body: number[]): number[] => {
+    const size = 8 + body.length;
+    return [size >>> 24, (size >> 16) & 0xff, (size >> 8) & 0xff, size & 0xff, ...Array.from(type, (c) => c.charCodeAt(0)), ...body];
+  };
+  const u32 = (n: number): number[] => [n >>> 24, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
+  // A moof whose first sample is a sync sample (trun with first sample flags 0x02000000).
+  const keyFragment = Uint8Array.from(box('moof', box('traf', box('trun', [...u32(0x000004), ...u32(1), ...u32(0x02000000)]))));
+
+  it('says a key frame on a video track, and none on an audio track of the catalog', () => {
+    const tracker = createIetfTracker(18, undefined, () => undefined);
+    const catalog = JSON.stringify({ tracks: [{ name: 'video', role: 'video', codec: 'avc1' }, { name: 'audio', role: 'audio', codec: 'mp4a.40.2', samplerate: 48_000 }] });
+    tracker.object({ trackAlias: 1, group: 0, subgroup: 0, object: 0, track: 'catalog' }, new TextEncoder().encode(catalog));
+    expect(tracker.object({ trackAlias: 2, group: 0, subgroup: 0, object: 0, track: 'video' }, keyFragment)).toEqual({ key: true });
+    expect(tracker.object({ trackAlias: 3, group: 0, subgroup: 0, object: 0, track: 'audio' }, keyFragment)).toEqual({});
+  });
+});
+
 describe('fetch framer, drafts 19 to 23', () => {
   const draft18 = STREAMS.find((s) => s.draft === 18) as (typeof STREAMS)[number];
 

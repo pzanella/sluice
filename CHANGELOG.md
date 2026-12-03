@@ -12,6 +12,8 @@ All notable changes to this project are written here. The format follows
 ### Fixed
 - Fetch streams (drafts 11 to 23) are cut into objects: the Monitor, a recording and the `.moqtrace` export now have their
   objects, with the track of their FETCH (#15).
+- The Tracks view reads the catalog of IETF MoQT sessions: a JSON object on a track with `catalog` in its name, from a subgroup
+  stream or a FETCH. The catalog parser also reads the `tracks` list shape (#16).
 
 ### Changed
 - A package loaded from `dist/` names its DevTools tab **Sluice LOCAL**, so it is easy to tell from the store install.
