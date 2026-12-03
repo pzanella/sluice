@@ -34,6 +34,8 @@ interface SessionOpen {
   sessionId: number;
   url: string;
   createdAt: number;
+  /** A replay of a recording, not the real connection. */
+  replay?: true;
 }
 
 interface SessionClosed {
@@ -304,12 +306,14 @@ function httpsUrl(check: Check, value: unknown, path: string): string | undefine
 }
 
 function sessionOpen(check: Check, value: unknown, path: string): SessionOpen | undefined {
-  const raw = check.object(value, path, ['sessionId', 'url', 'createdAt']);
+  const raw = check.object(value, path, ['sessionId', 'url', 'createdAt', 'replay']);
   if (!raw) return undefined;
+  if (raw.replay !== undefined && raw.replay !== true) check.fail(`${path}.replay`, 'must be true');
   const out = {
     sessionId: check.integer(raw.sessionId, `${path}.sessionId`),
     url: httpsUrl(check, raw.url, `${path}.url`),
     createdAt: check.number(raw.createdAt, `${path}.createdAt`, MAX_TIME),
+    ...(raw.replay === true ? { replay: true } : {}),
   };
   return check.errors.length > 0 ? undefined : (out as SessionOpen);
 }

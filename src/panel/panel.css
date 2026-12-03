@@ -2353,3 +2353,47 @@ button.link {
   border-color: var(--accent);
   color: var(--accent);
 }
+
+/* Sessions and players that are not active now: one line each, closed by default. A line opens to its full card. */
+.earlier {
+  margin: 0 0 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-alt);
+}
+.earlier > summary {
+  padding: 8px 12px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.earlier ul {
+  margin: 0;
+  padding: 0 8px 8px;
+  list-style: none;
+}
+.earlier li + li {
+  border-top: 1px solid var(--border);
+}
+.earlier li > details > summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 4px;
+  cursor: pointer;
+}
+.earlier-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.earlier-span {
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+.earlier-body {
+  padding: 8px 0 4px;
+}
+.earlier-body .monitor-session {
+  margin-bottom: 0;
+}

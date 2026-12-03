@@ -33,6 +33,9 @@ All notable changes to this project are written here. The format follows
 
 ### Changed
 - A package loaded from `dist/` names its DevTools tab **Sluice LOCAL**, so it is easy to tell from the store install.
+- Monitor and Tracks show in full, at the top, what runs now: open sessions and players that reported in the last 10 s. Each
+  closed session goes down at once, as one line in **Earlier sessions** at the bottom, with their kind (live, replay, file, player) and when
+  they opened and closed; a line opens to its full card. With nothing active, the newest line starts open.
 - The README links to the Chrome Web Store and shows the state of CI.
 - The README opens with a demo GIF and a short "Why Sluice", and has a table of what each part was tested with.
 

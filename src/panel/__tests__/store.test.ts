@@ -519,6 +519,30 @@ describe('track rows', () => {
   });
 });
 
+describe('open and close times of a session', () => {
+  it('keeps when it closed and if it was a replay', () => {
+    const store = new PanelStore();
+    store.handle(frameMessage({ v: 1, type: 'session-open', id: 1, payload: { sessionId: 1, url: 'https://a.test/wt', createdAt: 5, replay: true } }));
+    const session = store.sessions.get(sessionKey('d', 1));
+    expect(session?.replay).toBe(true);
+    expect(session?.closedAt).toBeUndefined();
+    store.handle(frameMessage({ v: 1, type: 'session-closed', id: 2, payload: { sessionId: 1, closeCode: 0, reason: '', at: 9 } }));
+    expect(typeof session?.closedAt).toBe('number');
+  });
+});
+
+describe('sessions of a worker that ended', () => {
+  it('close with the time, so they go to the earlier sessions', () => {
+    const store = new PanelStore();
+    const worker = (message: RuntimeMessage): PanelMessage => frameMessage({ v: 1, type: 'worker-message', id: 1, payload: { workerId: 1, url: 'https://a.test/w.js', message } } as RuntimeMessage);
+    store.handle(worker({ v: 1, type: 'session-open', id: 1, payload: { sessionId: 1, url: 'https://a.test/wt', createdAt: 1 } }));
+    store.handle(frameMessage({ v: 1, type: 'worker-gone', id: 2, payload: { workerId: 1 } } as RuntimeMessage));
+    const session = [...store.sessions.values()][0];
+    expect(session?.closed?.reason).toBe('The worker ended.');
+    expect(typeof session?.closedAt).toBe('number');
+  });
+});
+
 describe('IETF tracks named late, and tracks with no catalog', () => {
   const frame = (object: number, track?: string, key = false) =>
     item({ kind: 'uni', streamId: 3, at: object, moqt: { trackAlias: 2, group: 1, subgroup: 0, object, key, ...(track ? { track } : {}) } });

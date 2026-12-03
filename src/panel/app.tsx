@@ -118,6 +118,8 @@ export function App({ connected, origin, site, onSave, onResolve, onInject, onRe
   const [selected, setSelected] = useState<number | null>(null);
   const [injectOpen, setInjectOpen] = useState(false);
   const shown = chosenSessions(choice);
+  // Monitor and Tracks put closed sessions in their own list of earlier sessions, so "Open sessions" gives them all.
+  const viewSessions = choice === 'open' ? Array.from(store.sessions.values()) : shown;
   const shownKeys = shown.map((session) => session.key).join(' ');
   // A scope of a session out of view does not apply.
   const scope: Scope = scopeState && shown.some((session) => session.key === scopeState.sessionKey) ? scopeState : null;
@@ -281,7 +283,7 @@ export function App({ connected, origin, site, onSave, onResolve, onInject, onRe
       <div id="view" class={`view view-${view}`} role="tabpanel" aria-labelledby={`view-tab-${view}`}>
         {view === 'monitor' ? (
           <MonitorView
-            sessions={shown}
+            sessions={viewSessions}
             playback={Array.from(store.playback.values())}
             onReset={() => store.resetMonitor()}
             thresholds={thresholds}
@@ -296,7 +298,7 @@ export function App({ connected, origin, site, onSave, onResolve, onInject, onRe
             }}
           />
         ) : view === 'tracks' ? (
-          <TracksView sessions={shown} />
+          <TracksView sessions={viewSessions} />
         ) : view === 'record' ? (
           <RecordView
             controls={recordBar}
