@@ -19,6 +19,8 @@ do not need it. Turning Sluice off for the site also ends the switch.
 - Sessions opened in a worker show in the panel sidebar with the label `worker N, open` (or `closed`).
   Workers with the same URL get different numbers.
 - Rules apply to worker traffic, in the same way as for the page (see [rules.md](rules.md)).
+- **Record** keeps their sessions, and **Play** plays a recording in them too: the next session that a worker opens to the
+  recorded place gets it, also from a worker that starts after Play. The box on the page does not show for a worker.
 - Classic and module workers both work. This was tested, with relative `fetch`, `importScripts` and nested workers.
 
 ## How it works, and what it costs

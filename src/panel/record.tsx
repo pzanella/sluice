@@ -5,6 +5,7 @@ import { canExportMoqtrace, traceToMoqtrace } from './moqtrace-export';
 import { parseTrace, type TraceFile, type ReplayEnd } from '../shared/protocol';
 import { formatBytes, hostAndPath, visible } from './format';
 import type { RecordingRow } from './store';
+import { armParts, inWorker, type ArmPart } from './recordings';
 import { Select } from './select';
 
 interface RecordProps {
@@ -25,7 +26,8 @@ interface RecordProps {
   onEnd: (end: ReplayEnd) => void;
   overlay: boolean;
   onOverlay: (on: boolean) => void;
-  onArm: (trace: TraceFile) => boolean;
+  /** The first part is the one the user picked. */
+  onArm: (parts: ArmPart[]) => boolean;
   /** Forgets a recording of this panel. A saved file stays. */
   onDelete: (key: string) => void;
   /** Opens a `.moqtrace` file as a session for analysis. It returns why not, or null. */
@@ -38,7 +40,9 @@ const MAX_FILE_BYTES = 64 * 1024 * 1024;
 function groupsOf(rows: RecordingRow[]): { key: string; rows: RecordingRow[] }[] {
   const groups = new Map<string, RecordingRow[]>();
   for (const row of rows) {
-    const key = row.key.split(' ').slice(0, 2).join(' ');
+    // A worker of the page records on its own: its sessions are parts of the same recording.
+    const [documentId = '', recordId = ''] = row.key.split(' ');
+    const key = `${documentId.replace(/#worker-\d+$/, '')} ${recordId}`;
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
   return Array.from(groups, ([key, list]) => ({ key, rows: list }));
@@ -144,15 +148,15 @@ const exportMoqtrace = (trace: TraceFile): boolean => {
 
 export function RecordView({ controls, onItsWay, empty, recording, rows, armedUrl, startedUrl, endedUrl, connected, end, onEnd, overlay, onOverlay, onArm, onImport, onDelete }: RecordProps) {
   const [error, setError] = useState('');
-  const arm = (trace: TraceFile): void => {
-    setError(onArm(trace) ? '' : 'Not sent: the panel is not connected. Try again.');
+  const arm = (parts: ArmPart[]): void => {
+    setError(onArm(parts) ? '' : 'Not sent: the panel is not connected. Try again.');
   };
   const load = async (file: File): Promise<void> => {
     if (file.size > MAX_FILE_BYTES) return setError(`The file must be at most ${formatBytes(MAX_FILE_BYTES)}.`);
     try {
       const parsed = parseTrace(JSON.parse(await file.text()));
       if (!parsed.ok) return setError('This is not a Sluice recording.');
-      arm(parsed.value);
+      arm([{ trace: parsed.value }]);
     } catch {
       setError('This is not a Sluice recording.');
     }
@@ -253,8 +257,9 @@ export function RecordView({ controls, onItsWay, empty, recording, rows, armedUr
           <li key={group.key} class="rule-item recording-card">
             {group.rows.length > 1 ? (
               <p class="recording-note">
-                The player opened {group.rows.length} sessions while you recorded, for example after a reconnect. Each one is a part of this
-                recording and plays on its own.
+                The app opened {group.rows.length} sessions while you recorded, for example after a reconnect, or one in the page and one in a
+                worker. Each one is a part of this recording. Play plays the part you pick; with parts from the page and from a worker, each
+                side plays its own part.
               </p>
             ) : null}
             {group.rows.map((row, index) => (
@@ -263,6 +268,7 @@ export function RecordView({ controls, onItsWay, empty, recording, rows, armedUr
                   <span class="rule-summary">
                     {hostAndPath(row.trace.url)}
                     {group.rows.length > 1 ? <span class="chip">part {index + 1}</span> : null}
+                    {group.rows.length > 1 ? <span class="chip">{inWorker(row) ? 'worker' : 'page'}</span> : null}
                     {row.incomplete ? <span class="warn"> Not complete: some of it was lost or over the limit.</span> : null}
                   </span>
                   <button type="button" onClick={() => save(row.trace)}>
@@ -273,7 +279,7 @@ export function RecordView({ controls, onItsWay, empty, recording, rows, armedUr
                       Export .moqtrace
                     </button>
                   ) : null}
-                  <button type="button" class="primary" disabled={!connected} onClick={() => arm(row.trace)}>
+                  <button type="button" class="primary" disabled={!connected} onClick={() => arm(armParts(row, group.rows))}>
                     Play
                   </button>
                   <button type="button" class="ghost" aria-label={`Delete recording of ${hostAndPath(row.trace.url)}${group.rows.length > 1 ? `, part ${index + 1}` : ''}`} onClick={() => onDelete(row.key)}>

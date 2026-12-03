@@ -1,6 +1,7 @@
 // The panel: top bar, view tabs and views (ADR-38).
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { formatBytes } from './format';
+import type { ArmPart } from './recordings';
 import { type InjectKind, type PanelConnectionAction, type TraceFile, type ReplayEnd } from '../shared/protocol';
 import type { RuntimeConfig } from '../shared/rules';
 import { HoldView, type HoldAction } from './holds';
@@ -12,7 +13,7 @@ import { moqtraceToMessages, readMoqtrace } from './moqtrace';
 import { DEFAULT_THRESHOLDS, type MonitorThresholds } from './monitor';
 import { type KnownTrack } from './rules';
 import { RulesPage } from './rules-page';
-import { STORE_LIMITS, sessionKey, type HoldRow, type InjectTarget, type Scope, type SessionRow } from './store';
+import { STORE_LIMITS, guessKind, sessionKey, type HoldRow, type InjectTarget, type Scope, type SessionRow } from './store';
 import { store, useStoreVersion } from './panel-state';
 import { chosenSessions, SessionPicker, Sidebar, SkippedWorkers, type SessionChoice } from './sessions';
 import { Detail, MessageList } from './messages';
@@ -33,7 +34,15 @@ function knownTracks(sessions: SessionRow[]): KnownTrack[] {
   }
   // What the player gets first, then the rest of the catalog.
   const names = [...received, ...[...kinds.keys()].filter((name) => !received.has(name))];
-  return names.slice(0, 32).map((name) => ({ name, kind: kinds.get(name) ?? 'other', received: received.has(name) }));
+  // With no catalog, the frames can say the kind.
+  const guess = (name: string): KnownTrack['kind'] | null => {
+    for (const session of sessions) {
+      const kind = guessKind(session.tracks.get(name));
+      if (kind) return kind;
+    }
+    return null;
+  };
+  return names.slice(0, 32).map((name) => ({ name, kind: kinds.get(name) ?? guess(name) ?? 'other', received: received.has(name) }));
 }
 
 /** Each opened `.moqtrace` file is a document of its own, so two files never share a session. */
@@ -57,7 +66,7 @@ interface AppProps {
   onResolve: (row: HoldRow, action: HoldAction) => boolean;
   onInject: (target: InjectTarget, kind: InjectKind, data: string) => number | null;
   onRecord: (on: boolean) => boolean;
-  onArm: (trace: TraceFile, options: { end: ReplayEnd; overlay: boolean }) => boolean;
+  onArm: (parts: ArmPart[], options: { end: ReplayEnd; overlay: boolean }) => boolean;
   onDisarm: () => boolean;
   onConnection: (session: SessionRow, action: PanelConnectionAction) => boolean;
 }
@@ -322,8 +331,10 @@ export function App({ connected, origin, site, onSave, onResolve, onInject, onRe
               setView('monitor');
               return null;
             }}
-            onArm={(trace) => {
-              const sent = onArm(trace, { end, overlay });
+            onArm={(parts) => {
+              const trace = parts[0]?.trace;
+              if (!trace) return false;
+              const sent = onArm(parts, { end, overlay });
               if (sent) {
                 store.replayStartedUrl = null;
                 store.replayEndedUrl = null;

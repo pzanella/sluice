@@ -25,9 +25,10 @@ read. Use **Save** for a file that plays in Sluice: an export does not play.
 
 The file holds, in time order:
 
-- the control messages, with the fields that Sluice reads (track names and aliases of SUBSCRIBE and SUBSCRIBE_OK) and their
-  bytes;
-- each stream and datagram, with its track alias and group;
+- the control messages, with the fields that Sluice reads (track names and aliases of SUBSCRIBE and SUBSCRIBE_OK, request ID
+  and track of FETCH) and their bytes;
+- each stream and datagram, with its track alias and group; a fetch stream has its request ID (`fri`) instead, and each of its
+  objects its subgroup;
 - each object, with its whole payload;
 - the end of each stream, and the close of the session.
 
@@ -53,12 +54,16 @@ What to expect:
 
 - **At the end of a replay** the app holds its last frame (the top of **Record** says **Replay ended: the app shows the last frame**) and does not go live, until you click **Stop playing**. If you start the player again, the recording plays again from the start. Choose **Play it again** or **Go live** before Play to change this.
 - **A box on the page** shows the time and the last track, group and frame. There is only one box, also when the player starts again. Turn it off before Play if you do not want it.
-- **Media starts at the first whole group** after Start recording, so up to one group is not in the recording.
+- **Media starts at the first whole group** after Start recording, so up to one group is not in the recording. With IETF MoQT,
+  where a group is many streams, each track starts at the first new stream with a key frame, so the replay shows what came after
+  Start. If the frames of a track do not say which are key frames, that track starts at the next group.
 - **No server is used.** The app gets the same messages in the same timing, and what it writes goes nowhere. So the messages do not change
   with what the app sends.
 - **Rules still apply**, as in a live session. They do not change the recording, which has the data from before the rules.
-- **One card for each recording.** If the player opened more than one session while you recorded (for example after a
-  reconnect), the card shows each one as a part, and each part plays on its own. A part with no video key frame says that it
+- **One card for each recording.** If the app opened more than one session while you recorded (for example after a
+  reconnect), the card shows each one as a part, and each part plays on its own. A part says if it comes from the `page` or
+  from a `worker`. When the app opened one session in the page and one in a worker to the same server, Play plays the part
+  you pick on its side, and the other part on the other side. A part with no video key frame says that it
   plays audio only. A session that plays a recording is never recorded.
 - **Each recording says what it holds:** the time from Start to Stop, the size, the streams and datagrams. For a MoQ session it also shows each track: groups (first to last), frames, key frames, media time and size.
 - **Start recording stops a replay** that waits or plays, so the next session goes to the real server.

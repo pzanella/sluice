@@ -88,6 +88,8 @@ export function createChannel(nonce: string, env: ChannelEnv, inWorker = false):
   let queuedChars = 0;
   let holdRelease = 0;
   let replayParts: { id: number; events: TraceEvent[] } | null = null;
+  /** The Play that this side armed last: a group of parts, or one part. */
+  let replayGroup: number | null = null;
   const queue: TrafficItem[] = [];
   const controlListeners: ((text: string, message: ControlMessage) => void)[] = [];
   let openGate: () => void = () => undefined;
@@ -211,16 +213,28 @@ export function createChannel(nonce: string, env: ChannelEnv, inWorker = false):
       }
       else if (value.type === 'replay-clear') {
         replayParts = null;
+        replayGroup = null;
         runtime?.armReplay(null);
       }
       else if (value.type === 'replay-arm') {
-        const { replayId, url, protocol, offered, end, overlay, close, events, last } = value.payload;
-        if (replayParts?.id !== replayId) replayParts = { id: replayId, events: [] };
-        replayParts.events.push(...events);
-        if (last) {
-          const trace: TraceFile = { format: TRACE_FORMAT, version: 1, url, ...(protocol === undefined ? {} : { protocol }), ...(offered === undefined ? {} : { offered }), close, events: replayParts.events };
-          replayParts = null;
-          runtime?.armReplay(trace, { end: end ?? 'hold', overlay: overlay ?? true });
+        const { replayId, url, protocol, offered, end, overlay, close, events, last, worker, group } = value.payload;
+        const play = group ?? replayId;
+        if (worker !== undefined && worker !== inWorker) {
+          // A part for the other side (a worker, or the page). A new Play with no part for this side stops what this side had.
+          if (replayGroup !== play) {
+            replayGroup = play;
+            replayParts = null;
+            runtime?.armReplay(null);
+          }
+        } else {
+          replayGroup = play;
+          if (replayParts?.id !== replayId) replayParts = { id: replayId, events: [] };
+          replayParts.events.push(...events);
+          if (last) {
+            const trace: TraceFile = { format: TRACE_FORMAT, version: 1, url, ...(protocol === undefined ? {} : { protocol }), ...(offered === undefined ? {} : { offered }), close, events: replayParts.events };
+            replayParts = null;
+            runtime?.armReplay(trace, { end: end ?? 'hold', overlay: overlay ?? true });
+          }
         }
       }
       else if (value.type === 'connection') {
@@ -303,6 +317,9 @@ export function createChannel(nonce: string, env: ChannelEnv, inWorker = false):
       moqtVersion: sendMoqt,
       moqCatalog(session, broadcast, json) {
         if (capture) send('moq-catalog', { sessionId: session.id, broadcast: broadcast.slice(0, PROTOCOL_LIMITS.url), json });
+      },
+      moqTrackName(session, alias, name) {
+        if (capture) send('moq-track-name', { sessionId: session.id, alias, name: name.slice(0, PROTOCOL_LIMITS.url) });
       },
       connectionAction(session, action, streamId) {
         const safe = action.type === 'close-session' ? { ...action, reason: action.reason.slice(0, PROTOCOL_LIMITS.closeReason) } : action;

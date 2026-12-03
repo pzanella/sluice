@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PanelMessage, RuntimeMessage, RuntimeReport, TrafficItem } from '../../shared/protocol';
 import { createStatsForTest } from './stats';
-import { PanelStore, sessionKey, STORE_LIMITS, trackBitrate, type TrackRow } from '../store';
+import { guessKind, PanelStore, sessionKey, STORE_LIMITS, trackBitrate, type TrackRow } from '../store';
 
 const frameMessage = (message: RuntimeMessage, documentId = 'd', frameId = 0): PanelMessage => ({
   v: 1,
@@ -540,5 +540,58 @@ describe('sessions of a worker that ended', () => {
     const session = [...store.sessions.values()][0];
     expect(session?.closed?.reason).toBe('The worker ended.');
     expect(typeof session?.closedAt).toBe('number');
+  });
+});
+
+describe('IETF tracks named late, and tracks with no catalog', () => {
+  const frame = (object: number, track?: string, key = false) =>
+    item({ kind: 'uni', streamId: 3, at: object, moqt: { trackAlias: 2, group: 1, subgroup: 0, object, key, ...(track ? { track } : {}) } });
+
+  it('moves the frames that came before SUBSCRIBE_OK into the named track, with its Monitor state', () => {
+    const store = new PanelStore();
+    store.handle(open(1));
+    store.handle(traffic([frame(0), frame(1)]));
+    store.handle(traffic([frame(2, 'video')]));
+    const session = store.sessions.get(sessionKey('d', 1));
+    expect([...(session?.tracks.keys() ?? [])]).toEqual(['video']);
+    expect(session?.tracks.get('video')?.frames).toBe(3);
+    expect([...(session?.monitor.tracks.keys() ?? [])]).toEqual(['video']);
+  });
+
+  it('guesses video from rare key frames and audio from key frames only, after enough frames', () => {
+    const row = (frames: number, keyframes: number): TrackRow => ({ name: 't', frames, bytes: 0, groups: 0, lastGroup: null, keyframes, lastKeyGroup: null, dropped: 0, recent: [], lastAt: 0 });
+    expect(guessKind(row(30, 1))).toBe('video');
+    expect(guessKind(row(30, 30))).toBe('audio');
+    expect(guessKind(row(30, 0))).toBeNull();
+    expect(guessKind(row(5, 5))).toBeNull();
+    expect(guessKind(undefined)).toBeNull();
+  });
+});
+
+describe('moq-track-name', () => {
+  it('names a track whose only frame came before its name', () => {
+    const store = new PanelStore();
+    store.handle(open(1));
+    store.handle(traffic([item({ kind: 'uni', streamId: 2, moqt: { trackAlias: 0, group: 0, subgroup: 0, object: 0 } })]));
+    store.handle(frameMessage({ v: 1, type: 'moq-track-name', id: 1, payload: { sessionId: 1, alias: 0, name: '0.mp4' } }));
+    expect([...(store.sessions.get(sessionKey('d', 1))?.tracks.keys() ?? [])]).toEqual(['0.mp4']);
+  });
+});
+
+describe('a track name that comes before its frames', () => {
+  it('names the frames of that alias that come after it', () => {
+    const store = new PanelStore();
+    store.handle(open(1));
+    store.handle(frameMessage({ v: 1, type: 'moq-track-name', id: 1, payload: { sessionId: 1, alias: 0, name: '0.mp4' } }));
+    store.handle(traffic([item({ kind: 'uni', streamId: 2, moqt: { trackAlias: 0, group: 0, subgroup: 0, object: 0 } })]));
+    expect([...(store.sessions.get(sessionKey('d', 1))?.tracks.keys() ?? [])]).toEqual(['0.mp4']);
+  });
+
+  it('does not give that name to a fetch object, whose alias is a request ID', () => {
+    const store = new PanelStore();
+    store.handle(open(1));
+    store.handle(frameMessage({ v: 1, type: 'moq-track-name', id: 1, payload: { sessionId: 1, alias: 0, name: '0.mp4' } }));
+    store.handle(traffic([item({ kind: 'uni', streamId: 2, moqt: { trackAlias: 0, fetch: 0, group: 0, subgroup: 0, object: 0 } })]));
+    expect([...(store.sessions.get(sessionKey('d', 1))?.tracks.keys() ?? [])]).toEqual(['fetch 0']);
   });
 });
