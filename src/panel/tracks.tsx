@@ -2,7 +2,7 @@
 import type { Rendition } from '../shared/catalog';
 import { formatBytes, hostAndPath, visible } from './format';
 import { JsonTree } from './json-tree';
-import { trackBitrate, type SessionRow, type TrackRow } from './store';
+import { guessKind, trackBitrate, type SessionRow, type TrackRow } from './store';
 
 const formatBits = (bits: number | null | undefined): string => {
   if (bits === null || bits === undefined) return '';
@@ -27,7 +27,10 @@ function linesOf(session: SessionRow): Line[] {
     for (const rendition of renditions) lines.set(rendition.name, { name: rendition.name, rendition });
   }
   for (const track of session.tracks.values()) lines.set(track.name, { ...lines.get(track.name), name: track.name, track });
-  const rank = (line: Line): number => (line.rendition?.kind === 'video' ? 0 : line.rendition?.kind === 'audio' ? 1 : 2);
+  const rank = (line: Line): number => {
+    const kind = line.rendition?.kind ?? guessKind(line.track);
+    return kind === 'video' ? 0 : kind === 'audio' ? 1 : 2;
+  };
   return Array.from(lines.values()).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 }
 

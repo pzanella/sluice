@@ -21,6 +21,11 @@ All notable changes to this project are written here. The format follows
 - Key frames of CMAF fragments that start with a `styp` box are found.
 - A replay of an IETF session with one control stream (drafts up to 16) answers the setup of the app. Before, the app
   waited for ever in its setup.
+- IETF MoQT: frames that come before the SUBSCRIBE_OK of their track alias now count in the named track, in Tracks, the
+  Monitor and the summary of a recording, not in a second `alias N` track. A track whose only object came first (an init
+  segment) gets its name too.
+- A track that no catalog names gets its kind from its frames (rare key frames: video; only key frames: audio), so the quick
+  tests on video and audio work with players that ask for no catalog.
 
 ### Changed
 - A package loaded from `dist/` names its DevTools tab **Sluice LOCAL**, so it is easy to tell from the store install.

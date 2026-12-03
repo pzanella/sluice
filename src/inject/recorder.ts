@@ -65,7 +65,8 @@ interface Recorder {
   sent(sessionId: number, streamId: number, data: Uint8Array): void;
   /** Counts one object for the summary of the recording, if its stream is in the recording. */
   note(sessionId: number, stream: { kind: string; streamId: number | null; origin: string }, object: NotedObject, bytes: number): void;
-  stop(): Recording;
+  /** `nameOf` gives the name of a track alias of a session, for tracks that got their name after their objects. */
+  stop(nameOf?: (sessionId: number, alias: number) => string | undefined): Recording;
 }
 
 /** The start of each open session is always kept, as an app cannot play from the middle: it needs the setup and the answers to its first requests (ADR-34). */
@@ -110,6 +111,8 @@ export function createRecorder(now: () => number): Recorder {
     minUs: number;
     maxUs: number;
     alias: number;
+    /** A fetch row: its `alias` holds a request ID. */
+    fetch: boolean;
   }
   /** The first bytes that the app wrote on each stream it opened, by session and stream. Kept while the session lives. */
   const sentBytes = new Map<string, Uint8Array<ArrayBuffer>>();
@@ -243,7 +246,7 @@ export function createRecorder(now: () => number): Recorder {
       let row = tracks.get(name);
       if (!row) {
         if (tracks.size >= TRACE_MAX_TRACKS) return;
-        row = { groups: new Set(), firstGroup: object.group, lastGroup: object.group, frames: 0, keyframes: 0, bytes: 0, minUs: Infinity, maxUs: -Infinity, alias: object.trackAlias };
+        row = { groups: new Set(), firstGroup: object.group, lastGroup: object.group, frames: 0, keyframes: 0, bytes: 0, minUs: Infinity, maxUs: -Infinity, alias: object.trackAlias, fetch: object.fetch !== undefined };
         tracks.set(name, row);
       }
       if (row.groups.size < MAX_GROUPS) row.groups.add(object.group);
@@ -258,9 +261,35 @@ export function createRecorder(now: () => number): Recorder {
         row.maxUs = Math.max(row.maxUs, object.mediaUs);
       }
     },
-    stop() {
+    stop(nameOf) {
       on = false;
       const recordedMs = Math.max(0, now() - startedAt);
+      // IETF: frames that came before the SUBSCRIBE_OK of their alias were counted as `alias N`: they belong to the named track.
+      for (const [sessionId, tracks] of counted) {
+        for (const [name, row] of [...tracks]) {
+          if (!name.startsWith('alias ')) continue;
+          const named = [...tracks].find(([other, c]) => other !== name && !other.startsWith('alias ') && !c.fetch && c.alias === row.alias);
+          if (!named) {
+            // No frame came with the name, but the session knows it now.
+            const late = nameOf?.(sessionId, row.alias);
+            if (late !== undefined && !tracks.has(late)) {
+              tracks.delete(name);
+              tracks.set(late, row);
+            }
+            continue;
+          }
+          const into = named[1];
+          for (const group of row.groups) if (into.groups.size < MAX_GROUPS) into.groups.add(group);
+          into.firstGroup = Math.min(into.firstGroup, row.firstGroup);
+          into.lastGroup = Math.max(into.lastGroup, row.lastGroup);
+          into.frames += row.frames;
+          into.keyframes += row.keyframes;
+          into.bytes += row.bytes;
+          into.minUs = Math.min(into.minUs, row.minUs);
+          into.maxUs = Math.max(into.maxUs, row.maxUs);
+          tracks.delete(name);
+        }
+      }
       for (const row of sessions.values()) {
         const tracks = counted.get(row.sessionId);
         row.summary = {

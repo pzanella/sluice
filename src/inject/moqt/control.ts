@@ -54,6 +54,8 @@ export interface IetfTracker {
    * another track: what the frame says (key frame), with its rendition from the catalog, so audio has no key frames.
    */
   object(info: MoqtObjectInfo, payload: Uint8Array): FrameFacts;
+  /** Called each time a track alias gets its name: objects can come before the answer that names their alias. */
+  onName(listener: (alias: number, name: string) => void): void;
 }
 
 const decoder = new TextDecoder();
@@ -89,9 +91,12 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
   const buffers = new Map<string, Uint8Array>();
   const stopped = new Set<string>();
 
+  let nameListener: ((alias: number, name: string) => void) | null = null;
   const remember = (map: Map<number, string>, key: number, name: string): void => {
     if (map.size >= MAX_NAMES && !map.has(key)) return;
+    const changed = map === names && map.get(key) !== name;
     map.set(key, name);
+    if (changed) nameListener?.(key, name);
   };
 
   const readText = (data: Uint8Array, at: number): { value: string; next: number } | null => {
@@ -311,6 +316,9 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
       for (const rendition of list) if (renditions.size < MAX_NAMES || renditions.has(rendition.name)) renditions.set(rendition.name, rendition);
       onCatalog?.(namespace, json);
       return {};
+    },
+    onName: (listener) => {
+      nameListener = listener;
     },
   };
 }

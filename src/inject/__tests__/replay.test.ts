@@ -679,6 +679,45 @@ describe('a replay is not recorded', () => {
   });
 });
 
+describe('summary of a track named late (IETF)', () => {
+  it('counts the frames of `alias N` in the track with that alias and a name', () => {
+    const session = { id: 1, url: 'https://x/', startedAt: 0 };
+    const uni = { kind: 'uni', streamId: 1, origin: 'remote' };
+    const recorder = createRecorder(() => 0);
+    recorder.start();
+    recorder.add(session, { kind: 'uni', streamId: 1, origin: 'remote', data: new Uint8Array(4), fin: false });
+    recorder.note(1, uni, { trackAlias: 2, group: 7, key: true }, 10);
+    recorder.note(1, uni, { track: 'video', trackAlias: 2, group: 8 }, 20);
+    const tracks = recorder.stop().sessions[0]?.summary?.tracks ?? [];
+    expect(tracks.map((t) => [t.name, t.frames, t.keyframes, t.bytes, t.groups, t.firstGroup])).toEqual([['video', 2, 1, 30, 2, 7]]);
+  });
+});
+
+describe('summary of a track named after its only frame (IETF)', () => {
+  it('takes the name that the session knows at the stop', () => {
+    const session = { id: 1, url: 'https://x/', startedAt: 0 };
+    const recorder = createRecorder(() => 0);
+    recorder.start();
+    recorder.add(session, { kind: 'uni', streamId: 2, origin: 'remote', data: new Uint8Array(4), fin: true });
+    recorder.note(1, { kind: 'uni', streamId: 2, origin: 'remote' }, { trackAlias: 0, group: 0 }, 1312);
+    const tracks = recorder.stop((sessionId, alias) => (sessionId === 1 && alias === 0 ? '0.mp4' : undefined)).sessions[0]?.summary?.tracks ?? [];
+    expect(tracks.map((t) => [t.name, t.frames, t.bytes])).toEqual([['0.mp4', 1, 1312]]);
+  });
+
+  it('never counts `alias N` in a fetch track, whose alias is a request ID', () => {
+    const session = { id: 1, url: 'https://x/', startedAt: 0 };
+    const uni = (streamId: number) => ({ kind: 'uni', streamId, origin: 'remote' });
+    const recorder = createRecorder(() => 0);
+    recorder.start();
+    recorder.add(session, { kind: 'uni', streamId: 1, origin: 'remote', data: new Uint8Array(4), fin: false });
+    recorder.add(session, { kind: 'uni', streamId: 3, origin: 'remote', data: new Uint8Array(4), fin: false });
+    recorder.note(1, uni(1), { track: 'catalog', trackAlias: 2, fetch: 2, group: 0 }, 50);
+    recorder.note(1, uni(3), { trackAlias: 2, group: 5 }, 10);
+    const tracks = recorder.stop().sessions[0]?.summary?.tracks ?? [];
+    expect(tracks.map((t) => [t.name, t.frames])).toEqual([['catalog', 1], ['alias 2', 1]]);
+  });
+});
+
 describe('a replay of an IETF session with one control stream', () => {
   const env = { setTimeout: (run: () => void, ms: number) => setTimeout(run, ms), clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id), now: () => Date.now() };
   const b64 = (bytes: number[]): string => btoa(String.fromCharCode(...bytes));

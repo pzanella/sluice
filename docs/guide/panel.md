@@ -31,6 +31,8 @@ steps: turn Sluice on, reload the page, start the app. The first step has a chec
   JSON payload on a track whose name has `catalog` in it, from a subgroup stream or from a FETCH. Sluice reads two shapes:
   `video` and `audio` with `renditions`, or a `tracks` list with `name`, `role`, `codec`, `width`, `height`, `bitrate`,
   `samplerate` and `channelConfig`. On IETF sessions, key frames come from the CMAF fragments (audio has none, once the catalog says which tracks are audio); media time is not read yet.
+  A track that no catalog names gets its kind from its frames, after 20 frames: video if some of them are key frames, audio
+  if all of them are (as in CMAF audio). The quick tests on video and audio use this kind too.
 
   ![Tracks view](../images/tracks.png)
 - **Sidebar.** Sessions, with a state: `open`, `closed (code)` or `closed with error`. The sessions that the picker chooses. Open sessions come first. When a session is open, or when there are more than 3 closed ones, closed sessions are folded in **Closed sessions (N)**, newest first, with **Remove closed sessions**. **Show N closed sessions** shows the sessions that the picker hides. Under each session: `datagrams`
