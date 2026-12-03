@@ -19,6 +19,8 @@ export interface PlaybackState {
   decoders: PlaybackReport['decoders'];
   events: PlaybackReport['events'];
   lastAt: number;
+  /** When the first report came. */
+  firstAt: number;
   /** When video frames last came. */
   lastVideoAt: number | null;
 }
@@ -28,7 +30,7 @@ export function notePlayback(pages: Map<string, PlaybackState>, key: string, lab
   let state = pages.get(key);
   if (!state) {
     if (pages.size >= MAX_PAGES) return;
-    state = { label, seconds: [], decoders: [], events: [], lastAt: now, lastVideoAt: null };
+    state = { label, seconds: [], decoders: [], events: [], lastAt: now, firstAt: now, lastVideoAt: null };
     pages.set(key, state);
   }
   const second = Math.floor(now / 1000);

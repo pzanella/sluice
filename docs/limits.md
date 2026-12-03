@@ -6,7 +6,7 @@ What Sluice cannot do, or does with limits. The README lists the main ones.
   Proxy tools can shape the real network.
 - **On streams, a chunk is not a frame**, unless the session uses a draft from 7 to 23 or moq-lite 3 to 6, and a panel is open or a rule has MoQ
   fields. A recording also turns it on. This applies from the next stream, and adds up to one frame of delay. Objects wait until they are complete, up to 16 MiB. With IETF drafts, a track has its name once
-  its SUBSCRIBE went by (and SUBSCRIBE_OK from draft 12); a track that the server publishes on its own (PUBLISH) has only its alias. Names were checked with a real server on draft 22 only. With moq-lite, rules can use the track name. Fetch streams stay in chunks. If the last object of a stream with the END_OF_GROUP bit is dropped, the app
+  its SUBSCRIBE went by (and SUBSCRIBE_OK from draft 12); a track that the server publishes on its own (PUBLISH) has only its alias. Names were checked with a real server on drafts 14, 16, 18 and 22. With moq-lite, rules can use the track name. Fetch streams are cut into objects on drafts 11 to 23 only. Their layouts were checked against the draft texts, and draft 18 with a real server. From draft 20 a fetch stream can also answer a SUBSCRIBE (a fill fetch): its objects get the track of that SUBSCRIBE. If the last object of a stream with the END_OF_GROUP bit is dropped, the app
   takes the object before it as the end of the group (ADR-23). Object datagrams were tested only with vectors and unit tests. Streams were tested with a real server on drafts 14, 16, 18 and 22 only.
 - **IETF MoQT: what is not read yet.** Messages shows the fields of SUBSCRIBE, SUBSCRIBE_OK and FETCH. Other control messages
   show their type and bytes, with no fields. The media time of CMAF fragments is not read, so the lag and A/V offset checks
@@ -39,7 +39,7 @@ What Sluice cannot do, or does with limits. The README lists the main ones.
   sends. A recording started in the middle of a session keeps the start of the session, but no media of it: media starts at the
   first whole group after Start recording, so up to one group is missing (ADR-34, ADR-35). The start of the session plays fast
   (ADR-39). Only what the app read during the recording is in it, up to 32 MiB. A session that starts before you click Play, also at page
-  load, is live. Sessions in workers are recorded, but they do not play. A recording holds full payloads: treat its file as private.
+  load, is live. Sessions in workers are recorded and play too, but the box on the page does not show for them. A recording holds full payloads: treat its file as private.
 - **Inject reaches only the app** (ADR-17). The server never sees the message, and rules do not change it. It works only on a
   session where the app already reads that kind of message. A new bidi stream or data in an existing stream cannot be sent. A
   datagram can be larger than the real limit of the connection, and it is not lost as a real one can be. "Queued" does not

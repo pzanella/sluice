@@ -1,8 +1,9 @@
 // What a MoQ session carries: the tracks of its catalogs, with what really arrived. All names come from the page, so they are only shown as text.
 import type { Rendition } from '../shared/catalog';
+import { EarlierList, isActive, sessionKind, type EarlierItem } from './earlier';
 import { formatBytes, hostAndPath, visible } from './format';
 import { JsonTree } from './json-tree';
-import { trackBitrate, type SessionRow, type TrackRow } from './store';
+import { guessKind, trackBitrate, type SessionRow, type TrackRow } from './store';
 
 const formatBits = (bits: number | null | undefined): string => {
   if (bits === null || bits === undefined) return '';
@@ -27,7 +28,10 @@ function linesOf(session: SessionRow): Line[] {
     for (const rendition of renditions) lines.set(rendition.name, { name: rendition.name, rendition });
   }
   for (const track of session.tracks.values()) lines.set(track.name, { ...lines.get(track.name), name: track.name, track });
-  const rank = (line: Line): number => (line.rendition?.kind === 'video' ? 0 : line.rendition?.kind === 'audio' ? 1 : 2);
+  const rank = (line: Line): number => {
+    const kind = line.rendition?.kind ?? guessKind(line.track);
+    return kind === 'video' ? 0 : kind === 'audio' ? 1 : 2;
+  };
   return Array.from(lines.values()).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 }
 
@@ -151,15 +155,23 @@ export function TracksView({ sessions }: { sessions: SessionRow[] }) {
     return (
       <div class="empty">
         <strong>No MoQ tracks yet.</strong>
-        Tracks show here for moq-lite 3 to 6, from the first new streams after the panel opens. Reload the page to see the catalog from its start.
+        Tracks show here for moq-lite 3 to 6 and IETF MoQT drafts 7 to 23, from the first new streams after the panel opens. Reload the page to see the catalog from its start.
       </div>
     );
   }
+  // Open sessions first. Closed ones are short lines below, in one list: each one opens to its tracks.
+  const active = shown.filter((session) => isActive(session));
+  const earlier: EarlierItem[] = shown
+    .filter((session) => !isActive(session))
+    .map((session): EarlierItem => ({ key: session.key, title: hostAndPath(session.url), kind: sessionKind(session), openedAt: session.createdAt, closedAt: session.closedAt, render: () => <SessionTracks session={session} /> }))
+    .sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
   return (
     <div class="tracks">
-      {shown.map((session) => (
+      {active.map((session) => (
         <SessionTracks key={session.key} session={session} />
       ))}
+      {active.length === 0 ? <p class="muted">No open session now. Earlier ones are in the list below.</p> : null}
+      <EarlierList label="Earlier sessions" items={earlier} openFirst={active.length === 0} />
       <p class="rules-note">
         Bitrate now is what arrived in the last seconds. A frame is a key frame when the frame itself says, so some tracks show none. Counts start when the panel opens.
       </p>

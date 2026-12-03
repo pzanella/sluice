@@ -34,6 +34,8 @@ interface SessionOpen {
   sessionId: number;
   url: string;
   createdAt: number;
+  /** A replay of a recording, not the real connection. */
+  replay?: true;
 }
 
 interface SessionClosed {
@@ -67,7 +69,7 @@ export interface TrafficItem {
   /** What the app wrote, not what it received. */
   outgoing?: true;
   /** Set when this is one MoQT object, and the size and preview are of its payload. */
-  moqt?: { trackAlias: number; group: number; subgroup: number | null; object: number; track?: string; key?: boolean; mediaUs?: number };
+  moqt?: { trackAlias: number; fetch?: number; group: number; subgroup: number | null; object: number; track?: string; key?: boolean; mediaUs?: number };
   delayMs: number;
   /** Base64 of the first bytes of the chunk. */
   preview: string;
@@ -213,6 +215,7 @@ export type RuntimeReport =
   | Envelope<'playback', PlaybackReport>
   /** `draft` null: the final version. */
   | Envelope<'moq-catalog', { sessionId: number; broadcast: string; json: string }>
+  | Envelope<'moq-track-name', { sessionId: number; alias: number; name: string }>
   /** A rule or the panel stalled, closed or reset something (ADR-41). */
   | Envelope<'connection-event', { sessionId: number; action: ConnectionAction; streamId: number | null; at: number }>
   | Envelope<'moqt-version', { sessionId: number; draft: number | null; source: 'protocol' | 'setup'; lite?: number }>;
@@ -248,7 +251,7 @@ export type ControlMessage =
   | Envelope<'connection', ConnectionRequest>
   | Envelope<'record', { recordId: number; on: boolean }>
   /** A recording in parts. It waits for a session to `url`. With `last`, it is complete. */
-  | Envelope<'replay-arm', { replayId: number; url: string; protocol?: string; offered?: string; end?: ReplayEnd; overlay?: boolean; close: TraceClose; events: TraceEvent[]; last: boolean }>
+  | Envelope<'replay-arm', { replayId: number; url: string; protocol?: string; offered?: string; end?: ReplayEnd; overlay?: boolean; close: TraceClose; events: TraceEvent[]; last: boolean; worker?: boolean; group?: number }>
   | Envelope<'replay-clear', Record<string, never>>;
 
 /** Service worker to panel. The frame fields come from `port.sender`, so a page cannot set them. */
@@ -303,12 +306,14 @@ function httpsUrl(check: Check, value: unknown, path: string): string | undefine
 }
 
 function sessionOpen(check: Check, value: unknown, path: string): SessionOpen | undefined {
-  const raw = check.object(value, path, ['sessionId', 'url', 'createdAt']);
+  const raw = check.object(value, path, ['sessionId', 'url', 'createdAt', 'replay']);
   if (!raw) return undefined;
+  if (raw.replay !== undefined && raw.replay !== true) check.fail(`${path}.replay`, 'must be true');
   const out = {
     sessionId: check.integer(raw.sessionId, `${path}.sessionId`),
     url: httpsUrl(check, raw.url, `${path}.url`),
     createdAt: check.number(raw.createdAt, `${path}.createdAt`, MAX_TIME),
+    ...(raw.replay === true ? { replay: true } : {}),
   };
   return check.errors.length > 0 ? undefined : (out as SessionOpen);
 }
@@ -363,13 +368,14 @@ function trafficItem(check: Check, value: unknown, path: string): TrafficItem | 
   if (raw.outgoing !== undefined && raw.outgoing !== true) check.fail(`${path}.outgoing`, 'must be true');
   let moqt: TrafficItem['moqt'];
   if (raw.moqt !== undefined) {
-    const fields = check.object(raw.moqt, `${path}.moqt`, ['trackAlias', 'group', 'subgroup', 'object', 'track', 'key', 'mediaUs']);
+    const fields = check.object(raw.moqt, `${path}.moqt`, ['trackAlias', 'fetch', 'group', 'subgroup', 'object', 'track', 'key', 'mediaUs']);
     if (fields) {
       moqt = {
         trackAlias: check.integer(fields.trackAlias, `${path}.moqt.trackAlias`) as number,
         group: check.integer(fields.group, `${path}.moqt.group`) as number,
         subgroup: fields.subgroup === null ? null : (check.integer(fields.subgroup, `${path}.moqt.subgroup`) as number),
         object: check.integer(fields.object, `${path}.moqt.object`) as number,
+        ...(fields.fetch === undefined ? {} : { fetch: check.integer(fields.fetch, `${path}.moqt.fetch`) as number }),
         ...(fields.key === undefined ? {} : { key: check.boolean(fields.key, `${path}.moqt.key`) as boolean }),
         ...(fields.mediaUs === undefined ? {} : { mediaUs: check.integer(fields.mediaUs, `${path}.moqt.mediaUs`) as number }),
         ...(fields.track === undefined ? {} : { track: check.string(fields.track, `${path}.moqt.track`, PROTOCOL_LIMITS.url) as string }),
@@ -693,6 +699,14 @@ function runtimeReport(check: Check, value: unknown, path: string): RuntimeRepor
       const json = check.string(raw.json, `${at}.json`, 256 * 1024);
       return sessionId === undefined || broadcast === undefined || json === undefined ? undefined : { v, type: head.type, id, payload: { sessionId, broadcast, json } };
     }
+    case 'moq-track-name': {
+      const raw = check.object(head.payload, at, ['sessionId', 'alias', 'name']);
+      if (!raw) return undefined;
+      const sessionId = check.integer(raw.sessionId, `${at}.sessionId`);
+      const alias = check.integer(raw.alias, `${at}.alias`);
+      const name = check.string(raw.name, `${at}.name`, PROTOCOL_LIMITS.url);
+      return sessionId === undefined || alias === undefined || name === undefined ? undefined : { v, type: head.type, id, payload: { sessionId, alias, name } };
+    }
     case 'moqt-version': {
       const raw = check.object(head.payload, at, ['sessionId', 'draft', 'source', 'lite']);
       if (!raw) return undefined;
@@ -788,7 +802,7 @@ function controlMessage(check: Check, value: unknown, path: string): ControlMess
   }
   if (head.type === 'replay-arm') {
     const at = `${path}.payload`;
-    const raw = check.object(head.payload, at, ['replayId', 'url', 'protocol', 'offered', 'end', 'overlay', 'close', 'events', 'last']);
+    const raw = check.object(head.payload, at, ['replayId', 'url', 'protocol', 'offered', 'end', 'overlay', 'close', 'events', 'last', 'worker', 'group']);
     if (!raw) return undefined;
     const replayId = check.integer(raw.replayId, `${at}.replayId`);
     const url = httpsUrl(check, raw.url, `${at}.url`);
@@ -799,10 +813,14 @@ function controlMessage(check: Check, value: unknown, path: string): ControlMess
     if (raw.offered !== undefined && offered === undefined) return undefined;
     const end = raw.end === undefined ? undefined : check.oneOf(raw.end, `${at}.end`, REPLAY_ENDS);
     const overlay = raw.overlay === undefined ? undefined : check.boolean(raw.overlay, `${at}.overlay`);
+    // Where this part plays: only in a worker (true) or only in the page (false). One Play of parts from both shares a group.
+    const worker = raw.worker === undefined ? undefined : check.boolean(raw.worker, `${at}.worker`);
+    const group = raw.group === undefined ? undefined : check.integer(raw.group, `${at}.group`);
+    if ((raw.worker !== undefined && worker === undefined) || (raw.group !== undefined && group === undefined)) return undefined;
     const list = check.list(raw.events, `${at}.events`, TRACE_PART_EVENTS);
     if (replayId === undefined || url === undefined || close === undefined || last === undefined || !list) return undefined;
     const events = list.map((item, i) => traceEvent(check, item, `${at}.events[${i}]`));
-    return events.every((item) => item !== undefined) ? { v: PROTOCOL_VERSION, type: 'replay-arm', id: head.id, payload: { replayId, url, ...(protocol === undefined ? {} : { protocol }), ...(offered === undefined ? {} : { offered }), ...(end === undefined ? {} : { end }), ...(overlay === undefined ? {} : { overlay }), close, events, last } } : undefined;
+    return events.every((item) => item !== undefined) ? { v: PROTOCOL_VERSION, type: 'replay-arm', id: head.id, payload: { replayId, url, ...(protocol === undefined ? {} : { protocol }), ...(offered === undefined ? {} : { offered }), ...(end === undefined ? {} : { end }), ...(overlay === undefined ? {} : { overlay }), close, events, last, ...(worker === undefined ? {} : { worker }), ...(group === undefined ? {} : { group }) } } : undefined;
   }
   if (head.type === 'inject') {
     const raw = check.object(head.payload, `${path}.payload`, ['injectId', 'sessionId', 'workerId', 'kind', 'data']);

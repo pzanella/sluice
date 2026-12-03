@@ -303,6 +303,9 @@ export function moqtraceToMessages(trace: Moqtrace, documentId: string, name: st
   const byStream = new Map<number, string>();
   const names = new Map<number, string>();
   const streamAlias = new Map<number, number>();
+  /** Fetch streams: the request ID of each, and the track of each FETCH. */
+  const streamFetch = new Map<number, number>();
+  const fetchNames = new Map<number, string>();
   for (const segment of trace.segments) {
     for (const event of segment.events) {
       const kind = num(event.e ?? null);
@@ -310,6 +313,8 @@ export function moqtraceToMessages(trace: Moqtrace, documentId: string, name: st
       if (kind === 1 && sid !== null) {
         const alias = num(event.ta ?? null);
         if (alias !== null) streamAlias.set(sid, alias);
+        const fetch = num(event.fri ?? null);
+        if (num(event.st ?? null) === 2 && fetch !== null) streamFetch.set(sid, fetch);
       }
       if (kind !== 0) continue;
       const msg = event.msg;
@@ -322,6 +327,8 @@ export function moqtraceToMessages(trace: Moqtrace, documentId: string, name: st
         if (alias !== null) names.set(alias, track);
         if (request !== null) byRequest.set(request, track);
         if (sid !== null) byStream.set(sid, track);
+      } else if (type === 0x16 && track !== null && request !== null) {
+        fetchNames.set(request, track);
       } else if (type === 0x04 && alias !== null) {
         const named = (request !== null ? byRequest.get(request) : undefined) ?? (sid !== null ? byStream.get(sid) : undefined);
         if (named !== undefined) names.set(alias, named);
@@ -336,6 +343,12 @@ export function moqtraceToMessages(trace: Moqtrace, documentId: string, name: st
     items = [];
   };
   const opened = new Set<number>();
+  const objectInfo = (sid: number | null, alias: number, group: number, object: number, event: { sg?: Cbor }): NonNullable<TrafficItem['moqt']> => {
+    const fetch = sid !== null ? streamFetch.get(sid) : undefined;
+    if (fetch === undefined) return { trackAlias: alias, group, subgroup: null, object, ...(names.has(alias) ? { track: names.get(alias) as string } : {}) };
+    const subgroup = num(event.sg ?? null);
+    return { trackAlias: fetch, fetch, group, subgroup, object, ...(fetchNames.has(fetch) ? { track: fetchNames.get(fetch) as string } : {}) };
+  };
   /** Object headers that wait for their payload event, by stream, group and object. */
   const waiting = new Map<string, TrafficItem>();
   let objects = 0;
@@ -393,7 +406,7 @@ export function moqtraceToMessages(trace: Moqtrace, documentId: string, name: st
             byteLength: 0,
             outcome: 'passed',
             modified: false,
-            moqt: { trackAlias: alias, group, subgroup: null, object, ...(names.has(alias) ? { track: names.get(alias) as string } : {}) },
+            moqt: objectInfo(sid, alias, group, object, event),
             delayMs: 0,
             preview: '',
             at,
@@ -421,7 +434,7 @@ export function moqtraceToMessages(trace: Moqtrace, documentId: string, name: st
           byteLength: 0,
           outcome: 'passed',
           modified: false,
-          moqt: { trackAlias: alias, group, subgroup: null, object, ...(names.has(alias) ? { track: names.get(alias) as string } : {}) },
+          moqt: objectInfo(sid, alias, group, object, event),
           delayMs: 0,
           preview: '',
           at,

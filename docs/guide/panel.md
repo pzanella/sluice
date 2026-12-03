@@ -21,12 +21,18 @@ steps: turn Sluice on, reload the page, start the app. The first step has a chec
 - **Top bar.** It stays on every view: the name and the **Session** picker. **Start recording**, the time of a recording, the state of a replay (ready, replaying, ended) and **Stop playing** are at the top of the **Record** view; its tab shows a red dot while it records, and **ready** or **playing** while a replay waits or plays. The **Session** picker: **Open sessions** (the default: all open sessions, or all sessions when none is open, so a player that starts again leaves its old sessions out of view), **All sessions**, or one session. Tracks and Messages show only what the picker chooses. All lists of the panel open inside it, also near its edges. The panel fits its window at any width: it never scrolls sideways.
 - **Toolbar.** The view tabs, and on the right a status and the counters (cut when the panel is narrow). The **Rules** tab shows the number of held messages.
 - **Messages bar**, in Messages only: the filter box, **Clear** (empties the list) and **Inject** (it opens a form under the list to send the app a message as if the server sent it, see [inject.md](inject.md)).
-- **Tracks** view. For moq-lite 3 to 6, one card for each track: codec, size and bitrate from the catalog, next to what
+- **Tracks** view. For moq-lite 3 to 6 and IETF MoQT drafts 7 to 23, one card for each track: codec, size and bitrate from the catalog, next to what
   arrived: bitrate now with a chart of the last seconds, groups, last group, frames, key frames, the last group with a key
   frame, dropped frames and bytes. The **catalog** card comes first: it is the first track the player asks for, as it lists the others, and it holds the catalog
   JSON. It comes once and again only when it changes, so it is never "not received". Then video, then audio. A track that got no frame for 5 s shows **not received
   now** and fades: the player took another quality, or stopped it. A track of the catalog that never came shows **not subscribed**. Rows in Messages
   also show `key` for a key frame. A rule can pick key frames with **MoQ frame type**.
+  Where the catalog comes from: with moq-lite, the track whose name has `catalog` in it. With IETF MoQT, a whole object with a
+  JSON payload on a track whose name has `catalog` in it, from a subgroup stream or from a FETCH. Sluice reads two shapes:
+  `video` and `audio` with `renditions`, or a `tracks` list with `name`, `role`, `codec`, `width`, `height`, `bitrate`,
+  `samplerate` and `channelConfig`. On IETF sessions, key frames come from the CMAF fragments (audio has none, once the catalog says which tracks are audio); media time is not read yet.
+  A track that no catalog names gets its kind from its frames, after 20 frames: video if some of them are key frames, audio
+  if all of them are (as in CMAF audio). The quick tests on video and audio use this kind too.
 
   ![Tracks view](../images/tracks.png)
 - **Sidebar.** Sessions, with a state: `open`, `closed (code)` or `closed with error`. The sessions that the picker chooses. Open sessions come first. When a session is open, or when there are more than 3 closed ones, closed sessions are folded in **Closed sessions (N)**, newest first, with **Remove closed sessions**. **Show N closed sessions** shows the sessions that the picker hides. Under each session: `datagrams`

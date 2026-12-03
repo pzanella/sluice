@@ -107,7 +107,8 @@ test.describe('real DevTools', () => {
             `(async () => {
               const UI = await import('./ui/legacy/legacy.js');
               const view = UI.InspectorView.InspectorView.instance();
-              const id = view.tabbedPane.tabIds().find((tab) => tab.endsWith('Sluice'));
+              // The tab ID ends with the panel title, which is "Sluice LOCAL" for a package loaded from dist/.
+              const id = view.tabbedPane.tabIds().find((tab) => tab.includes('Sluice'));
               if (!id) return false;
               await view.showPanel(id);
               return true;

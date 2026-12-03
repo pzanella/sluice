@@ -12,6 +12,8 @@ describe('playback state', () => {
     expect(playbackHealth(state, 1500)).toBe('playing');
     notePlayback(pages, 'd', 'page', report(0), 4000);
     expect(playbackHealth(state, 4100)).toBe('frozen');
+    // The first report stays the start, for the list of earlier players.
+    expect([state.firstAt, state.lastAt]).toEqual([1000, 4000]);
     expect(playbackReport(state, 5000)).toMatchObject({ health: 'frozen', videoFramesPerSecond: 2.5 });
   });
 });

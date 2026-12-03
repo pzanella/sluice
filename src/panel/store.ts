@@ -27,6 +27,18 @@ export interface TrackRow {
 
 const TRACK_SECONDS = 6;
 
+/** Frames that a track needs before its kind is guessed from them. */
+const GUESS_FRAMES = 20;
+
+/**
+ * The kind of a track that no catalog names, from its frames: video has key frames now and then, audio in CMAF has only key
+ * frames. Null when the frames do not say (no key frame found, or too few frames).
+ */
+export function guessKind(track: TrackRow | undefined): 'video' | 'audio' | null {
+  if (!track || track.frames < GUESS_FRAMES || track.keyframes === 0) return null;
+  return track.keyframes === track.frames ? 'audio' : 'video';
+}
+
 /** Bits per second over the last full seconds. Null with too little to say. */
 export function trackBitrate(track: TrackRow): number | null {
   const full = track.recent.slice(0, -1);
@@ -60,9 +72,15 @@ export interface SessionRow {
   moqt: string;
   /** When the session started, in ms since 1970. Undefined when the panel did not see it start. */
   createdAt?: number;
+  /** When the panel saw it close, in ms since 1970. */
+  closedAt?: number;
+  /** A replay of a recording. */
+  replay?: boolean;
   /** Last catalog of each broadcast. Page data, so only shown as text. */
   catalogs: Map<string, { json: string; renditions: Rendition[] }>;
   tracks: Map<string, TrackRow>;
+  /** IETF MoQT: the name of each track alias, from `moq-track-name`. Frames come in batches, so a name can come before them. */
+  aliasNames?: Map<number, string>;
   /** History and problems for the Monitor view (ADR-42). */
   monitor: SessionMonitor;
   /** When a stall that the panel or a rule started ends, in the clock of the page. */
@@ -352,7 +370,10 @@ export class PanelStore {
     const frame = this.frames.get(key);
     if (frame) frame.gone = true;
     for (const session of this.sessions.values()) {
-      if (session.documentId === key && !session.closed) session.closed = { closeCode: null, reason };
+      if (session.documentId === key && !session.closed) {
+        session.closed = { closeCode: null, reason };
+        session.closedAt = Date.now();
+      }
     }
     for (const [holdKey, row] of this.holds) if (row.frameKey === key) this.holds.delete(holdKey);
   }
@@ -365,6 +386,17 @@ export class PanelStore {
         const { action, streamId, at } = inner.payload;
         noteConnection(session.monitor, action, streamId, at);
         if (action.type === 'stall') session.stalledUntil = at + action.durationMs;
+        this.version++;
+        return;
+      }
+      case 'moq-track-name': {
+        // Frames that came before their alias had a name show under it now.
+        const session = this.session(frame, inner.payload.sessionId);
+        if (session) {
+          const names = (session.aliasNames ??= new Map());
+          if (names.size < STORE_LIMITS.tracks || names.has(inner.payload.alias)) names.set(inner.payload.alias, inner.payload.name);
+          this.renameTrack(session, `alias ${inner.payload.alias}`, inner.payload.name);
+        }
         this.version++;
         return;
       }
@@ -402,11 +434,14 @@ export class PanelStore {
         if (inner.type === 'session-open') {
           session.url = inner.payload.url;
           session.createdAt = inner.payload.createdAt;
+          if (inner.payload.replay) session.replay = true;
           // A slow worker can come back after it was taken for gone (ADR-14).
           session.closed = null;
+          delete session.closedAt;
         }
         else if (inner.type === 'session-closed') {
           session.closed = { closeCode: inner.payload.closeCode, reason: inner.payload.reason };
+          session.closedAt ??= Date.now();
           noteClosed(session.monitor, inner.payload.closeCode, inner.payload.reason, inner.payload.at);
           this.version++;
         } else {
@@ -479,6 +514,22 @@ export class PanelStore {
     }
   }
 
+  /** Moves a track to its name, with its Monitor state, if only the old name has frames. */
+  private renameTrack(session: SessionRow, from: string, to: string): void {
+    const track = session.tracks.get(from);
+    if (!track || session.tracks.has(to)) return;
+    session.tracks.delete(from);
+    track.name = to;
+    session.tracks.set(to, track);
+    const watched = session.monitor.tracks.get(from);
+    if (watched && !session.monitor.tracks.has(to)) {
+      session.monitor.tracks.delete(from);
+      watched.name = to;
+      session.monitor.tracks.set(to, watched);
+    }
+    for (const event of session.monitor.events) if (event.track === from) event.track = to;
+  }
+
   private addToTrack(session: SessionRow, name: string, item: TrafficItem): void {
     const { moqt, byteLength, at } = item;
     if (!moqt) return;
@@ -526,7 +577,15 @@ export class PanelStore {
     if (item.kind === 'datagram') session.hasDatagrams = true;
     else if (item.streamId !== null) this.addStream(session, { streamId: item.streamId, kind: item.kind, origin: null });
     // IETF objects have a name once SUBSCRIBE went by (ADR-45). Before that, the alias stands in.
-    if (item.moqt && !item.outgoing) this.addToTrack(session, item.moqt.track ?? `alias ${item.moqt.trackAlias}`, item);
+    if (item.moqt && !item.outgoing) {
+      const { trackAlias, fetch } = item.moqt;
+      // A frame with no name gets the one the panel already knows for its alias: names and frames travel apart. A fetch object
+      // carries a request ID, not an alias.
+      const track = item.moqt.track ?? (fetch === undefined ? session.aliasNames?.get(trackAlias) : undefined);
+      // IETF: objects can come before the SUBSCRIBE_OK that gives the name of their alias. Those first frames go to the named track.
+      if (track !== undefined && fetch === undefined) this.renameTrack(session, `alias ${trackAlias}`, track);
+      this.addToTrack(session, track ?? (fetch === undefined ? `alias ${trackAlias}` : `fetch ${fetch}`), item);
+    }
     this.rows.push({ n: this.nextRow++, sessionKey: session.key, item });
     // Remove in steps: removing one row for each new row would move the whole array each time.
     if (this.rows.length > STORE_LIMITS.rows + 500) {

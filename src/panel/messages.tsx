@@ -178,7 +178,7 @@ export function Detail({ row }: { row: MessageRow | null }) {
           {cut ? `First ${formatBytes(bytes.length)} of ${formatBytes(item.byteLength)}. ` : ''}
           Seq {item.seq}.{' '}
           {item.moqt
-            ? `MoQ object payload: ${item.moqt.track === undefined ? '' : `track ${visible(item.moqt.track)}, `}track alias ${item.moqt.trackAlias}, group ${item.moqt.group}${item.moqt.subgroup === null ? '' : `, subgroup ${item.moqt.subgroup}`}, object ${item.moqt.object}.`
+            ? `MoQ object payload: ${item.moqt.track === undefined ? '' : `track ${visible(item.moqt.track)}, `}${item.moqt.fetch === undefined ? `track alias ${item.moqt.trackAlias}` : `fetch request ${item.moqt.fetch}`}, group ${item.moqt.group}${item.moqt.subgroup === null ? '' : `, subgroup ${item.moqt.subgroup}`}, object ${item.moqt.object}.`
             : item.kind === 'datagram'
               ? ''
               : 'A chunk is not a message of the app.'}
