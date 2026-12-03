@@ -6,6 +6,8 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-03
+
 ### Added
 - `pnpm docs:gif` makes the demo GIF of the README from the real panel and the local demo.
 

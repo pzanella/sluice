@@ -1,6 +1,6 @@
 {
   "name": "sluice",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "private": true,
   "description": "Chrome DevTools extension to monitor, test and replay the WebTransport and MoQ traffic of a web app, in the page, with no proxy.",
   "license": "MIT",

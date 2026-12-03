@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Sluice — WebTransport and MoQ DevTools",
   "short_name": "Sluice",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "Monitor, test and replay the WebTransport and MoQ traffic of your web app, in DevTools. No proxy, no server.",
   "homepage_url": "https://github.com/pzanella/sluice",
   "minimum_chrome_version": "119",
