@@ -526,7 +526,7 @@ export class PanelStore {
     if (item.kind === 'datagram') session.hasDatagrams = true;
     else if (item.streamId !== null) this.addStream(session, { streamId: item.streamId, kind: item.kind, origin: null });
     // IETF objects have a name once SUBSCRIBE went by (ADR-45). Before that, the alias stands in.
-    if (item.moqt && !item.outgoing) this.addToTrack(session, item.moqt.track ?? `alias ${item.moqt.trackAlias}`, item);
+    if (item.moqt && !item.outgoing) this.addToTrack(session, item.moqt.track ?? (item.moqt.fetch === undefined ? `alias ${item.moqt.trackAlias}` : `fetch ${item.moqt.fetch}`), item);
     this.rows.push({ n: this.nextRow++, sessionKey: session.key, item });
     // Remove in steps: removing one row for each new row would move the whole array each time.
     if (this.rows.length > STORE_LIMITS.rows + 500) {

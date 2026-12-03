@@ -25,9 +25,10 @@ read. Use **Save** for a file that plays in Sluice: an export does not play.
 
 The file holds, in time order:
 
-- the control messages, with the fields that Sluice reads (track names and aliases of SUBSCRIBE and SUBSCRIBE_OK) and their
-  bytes;
-- each stream and datagram, with its track alias and group;
+- the control messages, with the fields that Sluice reads (track names and aliases of SUBSCRIBE and SUBSCRIBE_OK, request ID
+  and track of FETCH) and their bytes;
+- each stream and datagram, with its track alias and group; a fetch stream has its request ID (`fri`) instead, and each of its
+  objects its subgroup;
 - each object, with its whole payload;
 - the end of each stream, and the close of the session.
 

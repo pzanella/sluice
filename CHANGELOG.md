@@ -10,6 +10,10 @@ All notable changes to this project are written here. The format follows
 - `pnpm docs:gif` makes the demo GIF of the README from the real panel and the local demo.
 
 ### Fixed
+- Fetch streams (drafts 11 to 23) are cut into objects: the Monitor, a recording and the `.moqtrace` export now have their
+  objects, with the track of their FETCH (#15).
+- The Tracks view reads the catalog of IETF MoQT sessions: a JSON object on a track with `catalog` in its name, from a subgroup
+  stream or a FETCH. The catalog parser also reads the `tracks` list shape (#16).
 - A recording of an IETF MoQT session that starts while the session is open begins each track at the first new subgroup stream
   with a key frame. Before, it held media from the start of the session, then a hole, so a replay stalled (#17).
   The stream of an init segment (`ftyp`, `moov`), sent once when the session starts, is kept, so the player of a replay does
@@ -19,6 +23,7 @@ All notable changes to this project are written here. The format follows
   waited for ever in its setup.
 
 ### Changed
+- A package loaded from `dist/` names its DevTools tab **Sluice LOCAL**, so it is easy to tell from the store install.
 - The README links to the Chrome Web Store and shows the state of CI.
 - The README opens with a demo GIF and a short "Why Sluice", and has a table of what each part was tested with.
 

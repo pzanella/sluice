@@ -11,8 +11,9 @@ import { OBJECT_DRAFTS } from '../shared/rules';
 import { wrapWritable } from './outgoing';
 import { createOverlay, type Overlay } from './overlay';
 import { createLiteTracker, LITE_VERSIONS, type LiteTracker } from './moqt/lite';
+import { createUniFramer } from './moqt/fetch';
 import { analyzeFrame, isInitSegment, looksLikeJson } from './moqt/media';
-import { createDatagramFramer, createSubgroupFramer, readSubgroupStart, type ObjectFramer, type ObjectUnit } from './moqt/objects';
+import { createDatagramFramer, readSubgroupStart, type ObjectFramer, type ObjectUnit } from './moqt/objects';
 import { createIetfTracker, type IetfTracker } from './moqt/control';
 import { createSetupReader, versionFromOffer, versionFromProtocol, type MoqtVersion } from './moqt/version';
 import { createRecorder, type Recording, type StreamGroup } from './recorder';
@@ -195,9 +196,15 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
   const withNames = (framer: ObjectFramer, tracker: IetfTracker): ObjectFramer => {
     const name = (units: ObjectUnit[]): ObjectUnit[] => {
       for (const unit of units) {
-        if (unit.moqt && unit.moqt.track === undefined) {
+        // A fetch object got its name from its FETCH: its alias field holds a request ID.
+        if (unit.moqt && unit.moqt.track === undefined && unit.moqt.fetch === undefined) {
           const track = tracker.nameOf(unit.moqt.trackAlias);
           if (track !== undefined) unit.moqt.track = track;
+        }
+        if (unit.moqt && !unit.bypass) {
+          const facts = tracker.object(unit.moqt, unit.payload);
+          if (facts.key !== undefined) unit.moqt.key = facts.key;
+          if (facts.mediaUs !== undefined) unit.moqt.mediaUs = facts.mediaUs;
         }
       }
       return units;
@@ -213,7 +220,12 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
         emit((events) => events.moqCatalog?.(session, broadcast, json));
       });
     }
-    else if (version.draft !== null && OBJECT_DRAFTS.has(version.draft)) session.ietf = createIetfTracker(version.draft);
+    else if (version.draft !== null && OBJECT_DRAFTS.has(version.draft)) {
+      session.ietf = createIetfTracker(version.draft, undefined, (namespace, json) => {
+        session.catalogs = { ...session.catalogs, [namespace]: json };
+        emit((events) => events.moqCatalog?.(session, namespace, json));
+      });
+    }
     session.readSetup = null;
     if (config.log.session) log(`session #${session.id} is MoQT ${version.draft === null ? 'final' : `draft ${version.draft}`}`);
     emit((events) => events.moqtVersion?.(session));
@@ -282,7 +294,8 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
         if (!objectView && !recorder.on && !overlays.has(meta.sessionId) && !config.rules.some((rule) => rule.enabled !== false && rule.match?.moqt)) return null;
         if (session?.lite) return meta.kind === 'uni' ? session.lite.groupFramer() : null;
         if (draft === null || draft === undefined || !OBJECT_DRAFTS.has(draft)) return null;
-        const framer = meta.kind === 'datagram' ? createDatagramFramer(draft) : createSubgroupFramer(draft);
+        const ietf = session?.ietf;
+        const framer = meta.kind === 'datagram' ? createDatagramFramer(draft) : createUniFramer(draft, ietf ? (id) => ietf.fetchOf(id) : undefined);
         return session?.ietf ? withNames(framer, session.ietf) : framer;
       },
       onChunk: (byteLength) => {

@@ -151,7 +151,7 @@ export function TracksView({ sessions }: { sessions: SessionRow[] }) {
     return (
       <div class="empty">
         <strong>No MoQ tracks yet.</strong>
-        Tracks show here for moq-lite 3 to 6, from the first new streams after the panel opens. Reload the page to see the catalog from its start.
+        Tracks show here for moq-lite 3 to 6 and IETF MoQT drafts 7 to 23, from the first new streams after the panel opens. Reload the page to see the catalog from its start.
       </div>
     );
   }

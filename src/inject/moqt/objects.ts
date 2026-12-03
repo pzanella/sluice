@@ -1,6 +1,6 @@
 // Finds MoQT objects in the data of a session, so rules can act on whole objects (ADR-23, ADR-27). The format changes between drafts, so
 // `formatOf` gives each draft its layout. Checked against the MIT test vectors in the fixtures (see THIRD_PARTY_NOTICES.md), and draft 22 against its text.
-// Fetch streams, padding and anything else that is not a subgroup or an object datagram stay in chunk mode.
+// Fetch streams are in `fetch.ts`. Padding and anything else that is not an object stay in chunk mode.
 import { MAX_EDITED_BYTES } from '../bytes';
 import { readVarint as readQuicVarint } from './version';
 
@@ -9,6 +9,8 @@ export interface MoqtObjectInfo {
   group: number;
   subgroup: number | null; // Null on a datagram.
   object: number;
+  /** A fetch stream: the request ID of its FETCH. Fetch objects have no track alias, so `trackAlias` holds this ID too. */
+  fetch?: number;
   /** The name of the track, when the control messages gave it. */
   track?: string;
   /** Video only. Not set when the frame does not say. */

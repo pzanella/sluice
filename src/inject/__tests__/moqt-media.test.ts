@@ -91,6 +91,30 @@ describe('catalog', () => {
   });
 });
 
+describe('catalog with a tracks list (IETF MoQT sessions)', () => {
+  const msf = JSON.stringify({
+    version: 1,
+    tracks: [
+      { name: 'video-1080', packaging: 'cmaf', role: 'video', codec: 'avc1.640028', width: 1920, height: 1080, framerate: 30, bitrate: 6_000_000, initData: 'AAAA' },
+      { name: 'audio-en', packaging: 'cmaf', role: 'audio', codec: 'mp4a.40.2', bitrate: 128_000, samplerate: 48_000, channelConfig: '2' },
+      { name: 'no-role', codec: 'opus', samplerate: 48_000, channelConfig: 1 },
+      { name: 'unknown', codec: 'x' },
+    ],
+  });
+
+  it('reads name, codec, size, bitrate, sample rate and channels', () => {
+    expect(parseCatalog(msf)).toEqual([
+      { name: 'video-1080', kind: 'video', codec: 'avc1.640028', container: 'cmaf', width: 1920, height: 1080, bitrate: 6_000_000 },
+      { name: 'audio-en', kind: 'audio', codec: 'mp4a.40.2', container: 'cmaf', bitrate: 128_000, sampleRate: 48_000, channels: 2 },
+      { name: 'no-role', kind: 'audio', codec: 'opus', container: '', sampleRate: 48_000, channels: 1 },
+    ]);
+  });
+
+  it('is null for a tracks list with nothing it can read', () => {
+    expect(parseCatalog(JSON.stringify({ tracks: [{ name: 'x' }, 7, null] }))).toBeNull();
+  });
+});
+
 describe('CMAF fragment that starts with styp', () => {
   const box = (type: string, body: number[]): number[] => {
     const size = 8 + body.length;

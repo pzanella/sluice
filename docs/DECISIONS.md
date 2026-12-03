@@ -200,6 +200,11 @@ files in a stable order with a fixed time, so the same build gives the same zip,
 so a store review can read it. A version tag builds the zip in CI and attaches it to a GitHub release; the upload to the store
 stays a step of the maintainer.
 
+**ADR-61 — Fetch objects carry their request ID.** A fetch stream says only the request ID of its FETCH, so its objects get the
+track name from that FETCH and keep the ID in `fetch` (and in `trackAlias`, which must be a number). A rule on a track alias
+never matches them. When a rule drops or changes a fetch object, the next one is written again with all its fields, since from
+draft 15 an object can take its IDs from the object before it.
+
 **ADR-62 — An IETF recording starts each track where a player can start.** In IETF MoQT a group is many subgroup streams, and a
 group can last tens of seconds. A recording that starts in the middle of a session begins each track at the first new subgroup
 stream whose first frame is a key frame (read from the CMAF `moof`, or from the H.264 or H.265 bytes), so it holds what came
