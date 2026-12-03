@@ -1,0 +1,3 @@
+# A dev tool (eslint) needs cross-spawn: 7.1.0 fixes GHSA-ghv9-86vm-4v8m. Remove when eslint asks for it by itself.
+overrides:
+  cross-spawn: '^7.1.0'

@@ -32,6 +32,8 @@ All notable changes to this project are written here. The format follows
   got the same part, so the player waited for ever.
 
 ### Changed
+- Dev tools updated, with the security fixes of `minimatch` and `cross-spawn` that they use. Nothing changes in the
+  extension: it has no runtime dependency.
 - A package loaded from `dist/` names its DevTools tab **Sluice LOCAL**, so it is easy to tell from the store install.
 - Monitor and Tracks show in full, at the top, what runs now: open sessions and players that reported in the last 10 s. Each
   closed session goes down at once, as one line in **Earlier sessions** at the bottom, with their kind (live, replay, file, player) and when
