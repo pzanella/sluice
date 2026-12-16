@@ -3,6 +3,7 @@
 // each stream. The file comes from anywhere: every value is checked, and names are only shown as text.
 import type { PanelMessage, RuntimeMessage, TrafficItem } from '../shared/protocol';
 import { bytesToBase64 } from '../shared/protocol';
+import { controlName } from '../inject/moqt/control';
 
 const MAGIC = 'MOQTRACE';
 const MAX_MOQTRACE_EVENTS = 200_000;
@@ -374,7 +375,8 @@ export function moqtraceToMessages(trace: Moqtrace, documentId: string, name: st
       } else if (kind === 0) {
         controls++;
         const type = num(event.mt ?? null);
-        const json = JSON.stringify({ type: type === null ? null : `0x${type.toString(16).padStart(2, '0')}`, ...(typeof event.msg === 'object' && event.msg !== null && !(event.msg instanceof Uint8Array) && !Array.isArray(event.msg) ? (plain(event.msg) as object) : { msg: plain(event.msg ?? null) }) });
+        const called = type !== null && draft !== null ? controlName(draft, type) : undefined;
+        const json = JSON.stringify({ type: type === null ? null : `0x${type.toString(16).padStart(2, '0')}`, ...(called ? { name: called } : {}), ...(typeof event.msg === 'object' && event.msg !== null && !(event.msg instanceof Uint8Array) && !Array.isArray(event.msg) ? (plain(event.msg) as object) : { msg: plain(event.msg ?? null) }) });
         const body = new TextEncoder().encode(json);
         items.push({
           sessionId,

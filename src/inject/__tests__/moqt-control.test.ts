@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createIetfTracker } from '../moqt/control';
+import { controlName, createIetfTracker, type ControlMessage } from '../moqt/control';
 
 interface Vector {
   id: string;
@@ -65,5 +65,41 @@ describe('IETF track names that come late', () => {
     tracker.received(4, bytes(ok.hex));
     tracker.received(8, bytes(ok.hex));
     expect(named).toEqual([[Number(ok.decoded.track_alias), subscribe.decoded.track_name]]);
+  });
+});
+
+describe('SUBSCRIBE_NAMESPACE', () => {
+  // Written from the layout in the draft text: type, length, request ID 1, prefix (live, room), no parameters.
+  const LENGTH_16 = '50000d01' + '02' + '046c697665' + '04726f6f6d' + '00';
+  const read = (draft: number, chunks: Uint8Array[]): ControlMessage[] => {
+    const messages: ControlMessage[] = [];
+    const tracker = createIetfTracker(draft, (message) => messages.push(message));
+    for (const chunk of chunks) tracker.sent(0, chunk);
+    return messages;
+  };
+  const fields = { request_id: 1, track_namespace_prefix: ['live', 'room'] };
+
+  it.each([18, 19, 20, 21, 22, 23])('draft %i: gives the request ID and the prefix, whole or byte by byte', (draft) => {
+    // Draft 23 writes the length as one variable-length integer, not as 16 bits.
+    const data = bytes(draft === 23 ? LENGTH_16.replace('50000d', '500d') : LENGTH_16);
+    const expected = [{ local: true, streamId: 0, type: 0x50, raw: data, fields }];
+    expect(read(draft, [data])).toEqual(expected);
+    expect(read(draft, [...data].map((byte) => Uint8Array.of(byte)))).toEqual(expected);
+    expect(controlName(draft, 0x50)).toBe('SUBSCRIBE_NAMESPACE');
+  });
+
+  it('reads an empty prefix, which asks for every namespace', () => {
+    expect(read(18, [bytes('500003010000')])[0]?.fields).toEqual({ request_id: 1, track_namespace_prefix: [] });
+  });
+
+  it('gives no prefix when it has more than 32 parts or ends early', () => {
+    const many = [1, 33, ...Array.from({ length: 33 }, () => [1, 0x61]).flat(), 0];
+    expect(read(18, [Uint8Array.from([0x50, 0, many.length, ...many])])[0]?.fields).toEqual({ request_id: 1 });
+    expect(read(18, [bytes('500005010204' + '6c69')])[0]?.fields).toEqual({ request_id: 1 });
+  });
+
+  it('does not read type 0x50 before draft 18', () => {
+    expect(read(17, [bytes(LENGTH_16)])[0]?.fields).toEqual({});
+    expect(controlName(17, 0x50)).toBeUndefined();
   });
 });

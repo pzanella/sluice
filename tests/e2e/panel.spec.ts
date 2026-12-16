@@ -513,6 +513,44 @@ test.describe('inject', () => {
     await expect(panel.locator('.session-state').first()).toContainText('MoQT draft 16', { timeout: 10_000 });
   });
 
+  test('SUBSCRIBE_NAMESPACE of draft 18: sent by the app, recorded, exported, and read in the opened file', async ({ page, worker, extensionId }) => {
+    await openDemo(page);
+    const panel = await openPanel(page, worker, extensionId);
+    await panel.getByRole('tab', { name: 'Record' }).click();
+    await panel.getByRole('button', { name: 'Start recording' }).click();
+    const sent = await page.evaluate(async () => {
+      const config = (await (await fetch('/config.json')).json()) as { wtPort: number; certHash: string };
+      const value = Uint8Array.from(config.certHash.match(/../g) ?? [], (byte) => parseInt(byte, 16));
+      const options = { protocols: ['moqt-18'], serverCertificateHashes: [{ algorithm: 'sha-256', value }] } as WebTransportOptions;
+      const transport = new WebTransport(`https://localhost:${config.wtPort}/echo`, options);
+      await transport.ready;
+      (window as unknown as { __keep: unknown }).__keep = transport;
+      const text = (word: string): number[] => [word.length, ...new TextEncoder().encode(word)];
+      // Request 1, prefix (live, room), no parameters.
+      const body = [1, 2, ...text('live'), ...text('room'), 0];
+      const message = Uint8Array.from([0x50, 0, body.length, ...body]);
+      const { readable, writable } = await transport.createBidirectionalStream();
+      const writer = writable.getWriter();
+      // In two parts, as a network can cut it.
+      await writer.write(message.subarray(0, 6));
+      await writer.write(message.subarray(6));
+      await writer.close();
+      const back = new Uint8Array(await new Response(readable).arrayBuffer());
+      return { message: [...message], back: [...back] };
+    });
+    // The server got the bytes as the app wrote them.
+    expect(sent.back).toEqual(sent.message);
+    await panel.getByRole('button', { name: 'Stop recording' }).click();
+    const [download] = await Promise.all([panel.waitForEvent('download'), panel.getByRole('button', { name: 'Export .moqtrace' }).click()]);
+    const file = readFileSync((await download.path()) as string);
+    await panel.getByLabel('Open a .moqtrace').setInputFiles({ name: 'export.moqtrace', mimeType: 'application/octet-stream', buffer: file });
+    await panel.getByRole('tab', { name: 'Messages' }).click();
+    const row = panel.getByRole('listbox', { name: 'Messages' }).getByRole('option').filter({ hasText: 'track_namespace_prefix' });
+    await expect(row).toHaveCount(1);
+    await row.click();
+    await expect(panel.locator('.detail pre')).toHaveText('{"type":"0x50","name":"SUBSCRIBE_NAMESPACE","request_id":1,"track_namespace_prefix":["live","room"]}');
+  });
+
   test('a scenario can be exported and imported, and a bad file is refused', async ({ page, worker, extensionId }) => {
     await openDemo(page);
     const panel = await openPanel(page, worker, extensionId);
@@ -869,6 +907,9 @@ test.describe('panel', () => {
     await expect(panel.locator('.detail pre')).toHaveText('{"hello":1}');
     await panel.getByRole('tab', { name: 'JSON' }).click();
     await expect(panel.locator('.json-tree')).toContainText('hello: 1');
+    // Only the tree: no plain text of the same JSON next to it.
+    await expect(panel.locator('#payload > *')).toHaveCount(1);
+    await expect(panel.locator('#payload')).not.toContainText('json.flat');
     await panel.getByRole('tab', { name: 'Hex' }).click();
     await expect(panel.locator('.detail pre')).toContainText('7b 22 68 65');
     await expect(panel.locator('.counters')).toContainText('chunks');
