@@ -1,0 +1,88 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "publish",
+  "message_type_id": "0x1d",
+  "spec_section": "8.13",
+  "vectors": [
+    {
+      "id": "basic-publish",
+      "description": "PUBLISH with single-element namespace, no content, forward=1",
+      "decoded": {
+        "request_id": "1",
+        "track_namespace": [
+          "live"
+        ],
+        "track_name": "video",
+        "track_alias": "1",
+        "group_order": "1",
+        "content_exists": "0",
+        "forward": "1",
+        "parameters": []
+      },
+      "hex": "1d00120101046c69766505766964656f0101000100"
+    },
+    {
+      "id": "with-content-exists",
+      "description": "PUBLISH with content_exists=1 and largest location",
+      "decoded": {
+        "request_id": "2",
+        "track_namespace": [
+          "live"
+        ],
+        "track_name": "video",
+        "track_alias": "2",
+        "group_order": "1",
+        "content_exists": "1",
+        "largest_location": {
+          "group": "10",
+          "object": "5"
+        },
+        "forward": "1",
+        "parameters": []
+      },
+      "hex": "1d00140201046c69766505766964656f0201010a050100"
+    },
+    {
+      "id": "not-forwarded",
+      "description": "PUBLISH with forward=0",
+      "decoded": {
+        "request_id": "3",
+        "track_namespace": [
+          "live"
+        ],
+        "track_name": "audio",
+        "track_alias": "3",
+        "group_order": "2",
+        "content_exists": "0",
+        "forward": "0",
+        "parameters": []
+      },
+      "hex": "1d00120301046c69766505617564696f0302000000"
+    },
+    {
+      "id": "multi-element-namespace",
+      "description": "PUBLISH with multi-element namespace — payload=36 bytes, uint16 length 0x0024; a varint decoder would misread 0x00 as length=0",
+      "decoded": {
+        "request_id": "5",
+        "track_namespace": [
+          "conference",
+          "room42"
+        ],
+        "track_name": "audio-main",
+        "track_alias": "5",
+        "group_order": "1",
+        "content_exists": "0",
+        "forward": "1",
+        "parameters": []
+      },
+      "hex": "1d002405020a636f6e666572656e636506726f6f6d34320a617564696f2d6d61696e0501000100"
+    },
+    {
+      "id": "truncated",
+      "description": "truncated PUBLISH — missing track_name",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading track_name",
+      "hex": "1d00090101046c6976650576"
+    }
+  ]
+}

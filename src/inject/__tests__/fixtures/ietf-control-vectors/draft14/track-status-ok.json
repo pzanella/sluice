@@ -1,0 +1,62 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "track_status_ok",
+  "message_type_id": "0x0e",
+  "spec_section": "9.21",
+  "vectors": [
+    {
+      "id": "track-in-progress",
+      "description": "TRACK_STATUS_OK with content exists (track in progress)",
+      "hex": "0e000801000001010a0500",
+      "decoded": {
+        "request_id": "1",
+        "track_alias": "0",
+        "expires": "0",
+        "group_order": "1",
+        "content_exists": "1",
+        "largest_location": {
+          "group": "10",
+          "object": "5"
+        },
+        "parameters": []
+      }
+    },
+    {
+      "id": "no-content",
+      "description": "TRACK_STATUS_OK with no content (track not yet begun)",
+      "hex": "0e0006010000010000",
+      "decoded": {
+        "request_id": "1",
+        "track_alias": "0",
+        "expires": "0",
+        "group_order": "1",
+        "content_exists": "0",
+        "parameters": []
+      }
+    },
+    {
+      "id": "finished-descending",
+      "description": "TRACK_STATUS_OK with content exists, descending order, large location",
+      "hex": "0e0009010000020140643200",
+      "decoded": {
+        "request_id": "1",
+        "track_alias": "0",
+        "expires": "0",
+        "group_order": "2",
+        "content_exists": "1",
+        "largest_location": {
+          "group": "100",
+          "object": "50"
+        },
+        "parameters": []
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated TRACK_STATUS_OK — missing expires",
+      "hex": "0e00020100",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading expires"
+    }
+  ]
+}

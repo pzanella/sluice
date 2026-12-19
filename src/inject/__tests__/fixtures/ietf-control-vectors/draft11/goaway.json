@@ -1,0 +1,48 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "goaway",
+  "message_type_id": "0x10",
+  "spec_section": "8.4",
+  "vectors": [
+    {
+      "id": "empty-uri",
+      "description": "GOAWAY with empty new session URI",
+      "hex": "10000100",
+      "decoded": {
+        "new_session_uri": ""
+      }
+    },
+    {
+      "id": "with-uri",
+      "description": "GOAWAY with new session URI",
+      "hex": "1000181768747470733a2f2f6578616d706c652e636f6d2f6e6577",
+      "decoded": {
+        "new_session_uri": "https://example.com/new"
+      }
+    },
+    {
+      "id": "long-uri",
+      "description": "GOAWAY with 62-byte URI — payload=63 bytes, uint16 length 0x003f; a varint decoder would misread 0x00 as length=0",
+      "hex": "10003f3e68747470733a2f2f6578616d706c652e636f6d2f72656469726563742f746f2f6e65772f656e64706f696e742f73657373696f6e2f76322f6c6174657374",
+      "decoded": {
+        "new_session_uri": "https://example.com/redirect/to/new/endpoint/session/v2/latest"
+      }
+    },
+    {
+      "id": "non-canonical-uri-length",
+      "description": "non-canonical GOAWAY: URI length uses 2-byte varint for value 0",
+      "hex": "1000024000",
+      "canonical": false,
+      "decoded": {
+        "new_session_uri": ""
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated GOAWAY — missing URI length",
+      "hex": "100000",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading URI length"
+    }
+  ]
+}

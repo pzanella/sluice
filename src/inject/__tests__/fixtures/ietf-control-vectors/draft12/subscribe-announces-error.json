@@ -1,0 +1,35 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "subscribe_announces_error",
+  "message_type_id": "0x13",
+  "spec_section": "8.29",
+  "vectors": [
+    {
+      "id": "internal-error",
+      "description": "SUBSCRIBE_ANNOUNCES_ERROR with Internal Error (0x0)",
+      "hex": "13001101000e696e7465726e616c206572726f72",
+      "decoded": {
+        "request_id": "1",
+        "error_code": "0",
+        "reason_phrase": "internal error"
+      }
+    },
+    {
+      "id": "unauthorized",
+      "description": "SUBSCRIBE_ANNOUNCES_ERROR with Unauthorized (0x1)",
+      "hex": "13001101010e6e6f7420617574686f72697a6564",
+      "decoded": {
+        "request_id": "1",
+        "error_code": "1",
+        "reason_phrase": "not authorized"
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated SUBSCRIBE_ANNOUNCES_ERROR — missing reason_phrase",
+      "hex": "1300020100",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading reason_phrase"
+    }
+  ]
+}

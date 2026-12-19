@@ -1,0 +1,54 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "server_setup",
+  "message_type_id": "0x21",
+  "spec_section": "9.3",
+  "vectors": [
+    {
+      "id": "basic",
+      "description": "SERVER_SETUP selecting draft-14 version",
+      "hex": "210009c0000000ff00000e00",
+      "decoded": {
+        "selected_version": "4278190094",
+        "parameters": []
+      }
+    },
+    {
+      "id": "max-request-id-param",
+      "description": "SERVER_SETUP with MAX_REQUEST_ID parameter",
+      "hex": "21000cc0000000ff00000e01024064",
+      "decoded": {
+        "selected_version": "4278190094",
+        "parameters": [
+          {
+            "name": "max_request_id",
+            "type": "0x2",
+            "value": "100"
+          }
+        ]
+      }
+    },
+    {
+      "id": "max-auth-token-cache-size-param",
+      "description": "SERVER_SETUP with MAX_AUTH_TOKEN_CACHE_SIZE parameter",
+      "hex": "21000cc0000000ff00000e01046000",
+      "decoded": {
+        "selected_version": "4278190094",
+        "parameters": [
+          {
+            "name": "max_auth_token_cache_size",
+            "type": "0x4",
+            "value": "8192"
+          }
+        ]
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated SERVER_SETUP — missing selected version",
+      "hex": "210000",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading selected_version"
+    }
+  ]
+}

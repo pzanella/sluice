@@ -1,0 +1,36 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "publish_namespace_done",
+  "message_type_id": "0x09",
+  "spec_section": "9.26",
+  "vectors": [
+    {
+      "id": "single-namespace",
+      "description": "PUBLISH_NAMESPACE_DONE with single-element namespace",
+      "hex": "09000c010a636f6e666572656e6365",
+      "decoded": {
+        "track_namespace": [
+          "conference"
+        ]
+      }
+    },
+    {
+      "id": "multi-namespace",
+      "description": "PUBLISH_NAMESPACE_DONE with multi-element namespace",
+      "hex": "09000d02046c6976650673706f727473",
+      "decoded": {
+        "track_namespace": [
+          "live",
+          "sports"
+        ]
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated PUBLISH_NAMESPACE_DONE — missing namespace element",
+      "hex": "09000401046c69",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading track_namespace"
+    }
+  ]
+}

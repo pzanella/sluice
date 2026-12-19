@@ -1,0 +1,31 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "unsubscribe",
+  "message_type_id": "0x0a",
+  "spec_section": "8.11",
+  "vectors": [
+    {
+      "id": "basic",
+      "description": "UNSUBSCRIBE with request_id 2",
+      "hex": "0a000102",
+      "decoded": {
+        "request_id": "2"
+      }
+    },
+    {
+      "id": "large-request-id",
+      "description": "UNSUBSCRIBE with large request_id",
+      "hex": "0a000243e8",
+      "decoded": {
+        "request_id": "1000"
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated UNSUBSCRIBE — missing request_id",
+      "hex": "0a0000",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading request_id"
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "fetch_ok",
+  "message_type_id": "0x18",
+  "spec_section": "8.17",
+  "vectors": [
+    {
+      "id": "more-data",
+      "description": "FETCH_OK with more data available",
+      "hex": "180006020100050a00",
+      "decoded": {
+        "request_id": "2",
+        "group_order": "1",
+        "end_of_track": "0",
+        "end_location": {
+          "group": "5",
+          "object": "10"
+        },
+        "parameters": []
+      }
+    },
+    {
+      "id": "end-of-track",
+      "description": "FETCH_OK with end of track",
+      "hex": "1800060202010a1400",
+      "decoded": {
+        "request_id": "2",
+        "group_order": "2",
+        "end_of_track": "1",
+        "end_location": {
+          "group": "10",
+          "object": "20"
+        },
+        "parameters": []
+      }
+    },
+    {
+      "id": "with-max-cache-duration",
+      "description": "FETCH_OK with MAX_CACHE_DURATION parameter",
+      "hex": "180009020100050a01046710",
+      "decoded": {
+        "request_id": "2",
+        "group_order": "1",
+        "end_of_track": "0",
+        "end_location": {
+          "group": "5",
+          "object": "10"
+        },
+        "parameters": [
+          {
+            "name": "max_cache_duration",
+            "type": "0x4",
+            "value": "10000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated FETCH_OK — missing end_of_track",
+      "hex": "1800020201",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading end_of_track"
+    }
+  ]
+}

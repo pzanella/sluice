@@ -1,0 +1,23 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "unsubscribe_namespace",
+  "message_type_id": "0x14",
+  "spec_section": "9.24",
+  "vectors": [
+    {
+      "id": "basic",
+      "description": "UNSUBSCRIBE_NAMESPACE with request ID 1",
+      "hex": "14000101",
+      "decoded": {
+        "request_id": "1"
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated UNSUBSCRIBE_NAMESPACE — missing request ID",
+      "hex": "140001",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading request_id"
+    }
+  ]
+}

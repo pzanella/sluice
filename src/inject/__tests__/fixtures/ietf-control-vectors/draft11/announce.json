@@ -1,0 +1,64 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "announce",
+  "message_type_id": "0x06",
+  "spec_section": "8.19",
+  "vectors": [
+    {
+      "id": "single-namespace",
+      "description": "ANNOUNCE with single-element namespace",
+      "hex": "0600080101046c69766500",
+      "decoded": {
+        "request_id": "1",
+        "track_namespace": [
+          "live"
+        ],
+        "parameters": []
+      }
+    },
+    {
+      "id": "multi-namespace-with-auth",
+      "description": "ANNOUNCE with multi-element namespace and AUTHORIZATION_TOKEN",
+      "hex": "06001e03020a636f6e666572656e636506726f6f6d34320101070300746f6b656e",
+      "decoded": {
+        "request_id": "3",
+        "track_namespace": [
+          "conference",
+          "room42"
+        ],
+        "parameters": [
+          {
+            "name": "authorization_token",
+            "type": "0x1",
+            "value": {
+              "alias_type": "3",
+              "token_type": "0",
+              "token_value": "746f6b656e"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "three-element-namespace",
+      "description": "ANNOUNCE with 3-element namespace — payload=28 bytes, uint16 length 0x001c; a varint decoder would misread 0x00 as length=0",
+      "hex": "06001c0a030a636f6e666572656e636506726f6f6d343206666c6f6f723100",
+      "decoded": {
+        "request_id": "10",
+        "track_namespace": [
+          "conference",
+          "room42",
+          "floor1"
+        ],
+        "parameters": []
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated ANNOUNCE — missing namespace",
+      "hex": "06000101",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading track_namespace"
+    }
+  ]
+}

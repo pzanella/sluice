@@ -1,0 +1,139 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "request_update",
+  "message_type_id": "0x02",
+  "spec_section": "9.10",
+  "vectors": [
+    {
+      "id": "minimal",
+      "description": "minimal REQUEST_UPDATE with no parameters",
+      "hex": "020003020000",
+      "decoded": {
+        "request_id": "2",
+        "required_request_id_delta": "0",
+        "parameters": []
+      }
+    },
+    {
+      "id": "with-filter-param",
+      "description": "REQUEST_UPDATE with SUBSCRIPTION_FILTER parameter (AbsoluteStart, group=5, object=0)",
+      "hex": "0200080100012103030500",
+      "decoded": {
+        "request_id": "1",
+        "required_request_id_delta": "0",
+        "parameters": [
+          {
+            "name": "subscription_filter",
+            "type": "0x21",
+            "value": {
+              "filter_type": "3",
+              "start_group": "5",
+              "start_object": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-delivery-timeout",
+      "description": "REQUEST_UPDATE with DELIVERY_TIMEOUT parameter (5000ms)",
+      "hex": "020006010001029388",
+      "decoded": {
+        "request_id": "1",
+        "required_request_id_delta": "0",
+        "parameters": [
+          {
+            "name": "delivery_timeout",
+            "type": "0x2",
+            "value": "5000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-forward",
+      "description": "REQUEST_UPDATE with FORWARD parameter (forward=1)",
+      "hex": "0200050100011001",
+      "decoded": {
+        "request_id": "1",
+        "required_request_id_delta": "0",
+        "parameters": [
+          {
+            "name": "forward",
+            "type": "0x10",
+            "value": "1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-subscriber-priority",
+      "description": "REQUEST_UPDATE with SUBSCRIBER_PRIORITY parameter (priority=16)",
+      "hex": "0200050100012010",
+      "decoded": {
+        "request_id": "1",
+        "required_request_id_delta": "0",
+        "parameters": [
+          {
+            "name": "subscriber_priority",
+            "type": "0x20",
+            "value": "16"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-new-group-request",
+      "description": "REQUEST_UPDATE with NEW_GROUP_REQUEST parameter (group_id=25)",
+      "hex": "0200050100013219",
+      "decoded": {
+        "request_id": "1",
+        "required_request_id_delta": "0",
+        "parameters": [
+          {
+            "name": "new_group_request",
+            "type": "0x32",
+            "value": "25"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-multiple-params",
+      "description": "REQUEST_UPDATE with DELIVERY_TIMEOUT (5000ms), SUBSCRIBER_PRIORITY (16), and SUBSCRIPTION_FILTER (AbsoluteStart, group=5, object=0)",
+      "hex": "02000d0100030293881e100103030500",
+      "decoded": {
+        "request_id": "1",
+        "required_request_id_delta": "0",
+        "parameters": [
+          {
+            "name": "delivery_timeout",
+            "type": "0x2",
+            "value": "5000"
+          },
+          {
+            "name": "subscriber_priority",
+            "type": "0x20",
+            "value": "16"
+          },
+          {
+            "name": "subscription_filter",
+            "type": "0x21",
+            "value": {
+              "filter_type": "3",
+              "start_group": "5",
+              "start_object": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated REQUEST_UPDATE — missing required_request_id_delta",
+      "hex": "02000302",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading required_request_id_delta"
+    }
+  ]
+}

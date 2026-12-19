@@ -71,10 +71,9 @@ On a live MoQ session, the row of a chunk where a control message ends has a bad
 A message that came in two chunks is on the second one. A chunk with more messages has a badge for each, up to three, then
 a count. A message that Sluice cannot name shows its type, such as `0x05`. The filter box also finds rows by these names.
 
-- IETF MoQT, drafts 7 to 23: the messages on the streams that the app opened, sent and received, and from draft 18 also on
-  the streams that the server opened. Sluice reads the fields of SUBSCRIBE, SUBSCRIBE_OK and FETCH on all drafts, and of
-  every control message of drafts 18 to 23, such as PUBLISH, REQUEST_ERROR, NAMESPACE and GOAWAY. Parameters are not read.
-  The other messages of drafts 7 to 17 have their type and no fields.
+- IETF MoQT, drafts 7 to 23: the messages on the streams that the app opened, sent and received, and from draft 17 also on
+  the streams that the server opened. Sluice reads the name and the fields of every control message, such as SUBSCRIBE,
+  SUBSCRIBE_ERROR, ANNOUNCE, PUBLISH, MAX_REQUEST_ID and GOAWAY, with the names of each draft. Parameters are not read.
 - moq-lite 3 to 6: the SUBSCRIBE or TRACK that the app writes first on a stream, with its broadcast and track.
 
 Fields that are too long come with their name only. A message that a rule drops never reaches the server, so it has no

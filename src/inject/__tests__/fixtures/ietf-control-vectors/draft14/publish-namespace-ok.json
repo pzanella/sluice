@@ -1,0 +1,23 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "publish_namespace_ok",
+  "message_type_id": "0x07",
+  "spec_section": "9.24",
+  "vectors": [
+    {
+      "id": "basic",
+      "description": "PUBLISH_NAMESPACE_OK with request ID 1",
+      "hex": "07000101",
+      "decoded": {
+        "request_id": "1"
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated PUBLISH_NAMESPACE_OK — declares one payload byte and carries none",
+      "hex": "070001",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading the request ID"
+    }
+  ]
+}

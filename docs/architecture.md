@@ -24,7 +24,7 @@ Page runtime, MAIN world               src/inject/
 - **Rules** (`pipeline.ts`): plain data, validated, never run as code. Actions: log, drop, delay, modify, hold, stall, close, reset.
 - **MoQ** (`moqt/`): the version of a session comes from its protocol or its SERVER_SETUP. Framers cut streams into objects (IETF
   drafts 7 to 23) or frames (moq-lite 3 to 6), and build the bytes again at delivery. Fetch streams (`fetch.ts`, drafts 11 to 23)
-  are cut into objects too. Track names come from SUBSCRIBE messages and, from draft 18, from a PUBLISH of the server; for fetch objects from the FETCH (or SUBSCRIBE) of
+  are cut into objects too. Track names come from SUBSCRIBE messages and, from draft 12, from a PUBLISH of the server; for fetch objects from the FETCH (or SUBSCRIBE) of
   their request ID.
 - **Record and replay** (`recorder.ts`, `replay.ts`): a recording keeps what the network delivered; a replay is a session with the
   shape of a native one and no server.

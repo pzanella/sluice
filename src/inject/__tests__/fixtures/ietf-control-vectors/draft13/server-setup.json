@@ -1,0 +1,64 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "server_setup",
+  "message_type_id": "0x21",
+  "spec_section": "8.3",
+  "vectors": [
+    {
+      "id": "minimal",
+      "description": "minimal SERVER_SETUP with draft-13 version, no parameters",
+      "hex": "210009c0000000ff00000d00",
+      "decoded": {
+        "selected_version": "4278190093",
+        "parameters": []
+      }
+    },
+    {
+      "id": "with-max-request-id",
+      "description": "SERVER_SETUP with MAX_REQUEST_ID parameter",
+      "hex": "21000cc0000000ff00000d010240c8",
+      "decoded": {
+        "selected_version": "4278190093",
+        "parameters": [
+          {
+            "name": "max_request_id",
+            "type": "0x2",
+            "value": "200"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-auth-and-cache",
+      "description": "SERVER_SETUP with AUTHORIZATION_TOKEN (REGISTER) and MAX_AUTH_TOKEN_CACHE_SIZE",
+      "hex": "210018c0000000ff00000d02030a0101006d79746f6b656e044400",
+      "decoded": {
+        "selected_version": "4278190093",
+        "parameters": [
+          {
+            "name": "authorization_token",
+            "type": "0x3",
+            "value": {
+              "alias_type": "1",
+              "token_alias": "1",
+              "token_type": "0",
+              "token_value": "6d79746f6b656e"
+            }
+          },
+          {
+            "name": "max_auth_token_cache_size",
+            "type": "0x4",
+            "value": "1024"
+          }
+        ]
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated SERVER_SETUP — missing parameters",
+      "hex": "210008",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading parameters"
+    }
+  ]
+}

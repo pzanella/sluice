@@ -2,11 +2,10 @@
 
 Current version: **v0.10.0**. Tags follow SemVer (ADR-53). For what each version brought, see [CHANGELOG.md](../CHANGELOG.md).
 
-**Next step:** the control messages of IETF drafts 7 to 17 (#6), such as SUBSCRIBE_ERROR, UNSUBSCRIBE, ANNOUNCE and MAX_REQUEST_ID. Messages already shows each control message on a live session, so a new one needs only its parser. After that, the [v1.0 milestone](https://github.com/pzanella/sluice/milestone/1).
+**Next step:** show the life of each subscription (#7), the next item of the [v1.0 milestone](https://github.com/pzanella/sluice/milestone/1). Messages already names every IETF control message with its fields (drafts 7 to 23), so the panel can follow a request from SUBSCRIBE to its answer and its end.
 
 ## v1.0: read the whole protocol
 
-- Read all IETF MoQT control messages (#6)
 - Show the life of each subscription (#7)
 - Show connection stats in the Monitor (#8)
 - Show where an outgoing message comes from (#9)
