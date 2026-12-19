@@ -286,7 +286,9 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
         let control: MoqControl[] | undefined;
         const ietf = session?.ietf;
         const streamId = meta.streamId;
-        if (session && ietf && data && meta.kind === 'bidi' && meta.origin === 'local' && streamId !== null) control = readControls(session, () => ietf.received(streamId, data));
+        // From draft 18 the server opens request streams too, for example to send a PUBLISH.
+        const read = meta.origin === 'local' || (session?.moqt?.draft ?? 0) >= 18;
+        if (session && ietf && data && meta.kind === 'bidi' && read && streamId !== null) control = readControls(session, () => ietf.received(streamId, data));
         if (session) {
           // On its first bytes, a uni stream of a MoQ session says if it is media (ADR-35).
           let media = false;

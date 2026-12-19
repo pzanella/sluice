@@ -1,0 +1,86 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "request_ok",
+  "message_type_id": "0x07",
+  "spec_section": "10.5",
+  "vectors": [
+    {
+      "id": "minimal",
+      "description": "REQUEST_OK with no parameters and empty Track Properties (used as a PUBLISH_OK alias and for other request responses)",
+      "hex": "07000100",
+      "decoded": {
+        "parameters": [],
+        "track_properties": []
+      }
+    },
+    {
+      "id": "with-largest-object",
+      "description": "REQUEST_OK with LARGEST_OBJECT parameter (group=10, object=3) — typically a REQUEST_UPDATE_OK",
+      "hex": "07000401090a03",
+      "decoded": {
+        "parameters": [
+          {
+            "name": "largest_object",
+            "type": "0x9",
+            "value": {
+              "group": "10",
+              "object": "3"
+            }
+          }
+        ],
+        "track_properties": []
+      }
+    },
+    {
+      "id": "with-expires",
+      "description": "REQUEST_OK with EXPIRES parameter (60000ms)",
+      "hex": "0700050108c0ea60",
+      "decoded": {
+        "parameters": [
+          {
+            "name": "expires",
+            "type": "0x8",
+            "value": "60000"
+          }
+        ],
+        "track_properties": []
+      }
+    },
+    {
+      "id": "track-status-ok-with-properties",
+      "description": "TRACK_STATUS_OK (REQUEST_OK in response to TRACK_STATUS) with LARGEST_OBJECT param and track properties — only TRACK_STATUS_OK populates Track Properties",
+      "hex": "07000901090f070293882e01",
+      "decoded": {
+        "parameters": [
+          {
+            "name": "largest_object",
+            "type": "0x9",
+            "value": {
+              "group": "15",
+              "object": "7"
+            }
+          }
+        ],
+        "track_properties": [
+          {
+            "name": "object_delivery_timeout",
+            "type": "0x2",
+            "value": "5000"
+          },
+          {
+            "name": "dynamic_groups",
+            "type": "0x30",
+            "value": "1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated REQUEST_OK — missing parameter count",
+      "hex": "070001",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading parameter count"
+    }
+  ]
+}

@@ -1,0 +1,344 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "subscribe_tracks",
+  "message_type_id": "0x51",
+  "spec_section": "9.18",
+  "vectors": [
+    {
+      "id": "single-prefix",
+      "description": "SUBSCRIBE_TRACKS with single-element prefix (results in PUBLISH messages for matching tracks)",
+      "hex": "51000e01010a636f6e666572656e636500",
+      "decoded": {
+        "request_id": "1",
+        "namespace_prefix": [
+          "conference"
+        ],
+        "parameters": []
+      }
+    },
+    {
+      "id": "multi-prefix",
+      "description": "SUBSCRIBE_TRACKS with multi-element prefix",
+      "hex": "51000f0302046c6976650673706f72747300",
+      "decoded": {
+        "request_id": "3",
+        "namespace_prefix": [
+          "live",
+          "sports"
+        ],
+        "parameters": []
+      }
+    },
+    {
+      "id": "with-forward-zero",
+      "description": "SUBSCRIBE_TRACKS with FORWARD parameter set to 0. In draft-21 the publisher must communicate the resulting initial Subscription Parameters explicitly in each PUBLISH; draft-19's special-case FORWARD and GROUP_ORDER echo rules are gone",
+      "hex": "51001001010a636f6e666572656e6365011000",
+      "decoded": {
+        "request_id": "1",
+        "namespace_prefix": [
+          "conference"
+        ],
+        "parameters": [
+          {
+            "name": "forward",
+            "type": "0x10",
+            "value": "0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-auth-token",
+      "description": "SUBSCRIBE_TRACKS with AUTHORIZATION_TOKEN parameter (USE_VALUE type=0, value='tracks-tok'). Section 9.20.3 forbids copying it into the resulting PUBLISH",
+      "hex": "51001c01010a636f6e666572656e636501030c0300747261636b732d746f6b",
+      "decoded": {
+        "request_id": "1",
+        "namespace_prefix": [
+          "conference"
+        ],
+        "parameters": [
+          {
+            "name": "authorization_token",
+            "type": "0x3",
+            "value": {
+              "alias_type": "3",
+              "token_type": "0",
+              "token_value": "747261636b732d746f6b"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "empty-prefix",
+      "description": "SUBSCRIBE_TRACKS with zero-element prefix (subscribes to all tracks)",
+      "hex": "510003070000",
+      "decoded": {
+        "request_id": "7",
+        "namespace_prefix": [],
+        "parameters": []
+      }
+    },
+    {
+      "id": "with-group-order",
+      "description": "SUBSCRIBE_TRACKS with GROUP_ORDER parameter (descending=2)",
+      "hex": "51001001010a636f6e666572656e6365012202",
+      "decoded": {
+        "request_id": "1",
+        "namespace_prefix": [
+          "conference"
+        ],
+        "parameters": [
+          {
+            "name": "group_order",
+            "type": "0x22",
+            "value": "2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-include-properties",
+      "description": "SUBSCRIBE_TRACKS with INCLUDE_PROPERTIES (0x35) set to 0 — the resulting PUBLISH messages should carry an empty Track Properties field",
+      "hex": "51001001010a636f6e666572656e6365013500",
+      "decoded": {
+        "request_id": "1",
+        "namespace_prefix": [
+          "conference"
+        ],
+        "parameters": [
+          {
+            "name": "include_properties",
+            "type": "0x35",
+            "value": "0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-track-property-filter",
+      "description": "SUBSCRIBE_TRACKS with TRACK_PROPERTY_FILTER (0x29): SetID 0, Track Property Type 0x0E, value range 1-1 — filters which PUBLISH messages are forwarded. 0x29 is the one range filter that may not appear inside FILL_PARAMETERS",
+      "hex": "51001401010a636f6e666572656e6365012904000e0100",
+      "decoded": {
+        "request_id": "1",
+        "namespace_prefix": [
+          "conference"
+        ],
+        "parameters": [
+          {
+            "name": "track_property_filter",
+            "type": "0x29",
+            "value": {
+              "property_type": "14",
+              "ranges": [
+                {
+                  "end": "1",
+                  "start": "1"
+                }
+              ],
+              "set_id": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-objectid-filter",
+      "description": "SUBSCRIBE_TRACKS with OBJECTID_FILTER (0x26): SetID 0, Object ID range 0-4, used as an initial subscription filter for the resulting PUBLISH messages",
+      "hex": "51001301010a636f6e666572656e6365012603000004",
+      "decoded": {
+        "request_id": "1",
+        "namespace_prefix": [
+          "conference"
+        ],
+        "parameters": [
+          {
+            "name": "objectid_filter",
+            "type": "0x26",
+            "value": {
+              "ranges": [
+                {
+                  "end": "4",
+                  "start": "0"
+                }
+              ],
+              "set_id": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-two-track-property-filters",
+      "description": "SUBSCRIBE_TRACKS carrying TRACK_PROPERTY_FILTER twice: DEFAULT_PUBLISHER_PRIORITY (0x0E) equal to 1 in set 0, and DEFAULT_PUBLISHER_GROUP_ORDER (0x22) between 1 and 2 in set 1. Section 3.3.2 gives this type its own sentence: \"The Track Property filter parameter MAY appear multiple times in a SUBSCRIBE_TRACKS message or REQUEST_UPDATE for it.\" The two instances differ in SetID and in Property Type, so neither half of the (Parameter Type, SetID, Property Type) triple the same section forbids repeating is repeated here. Both Property Types are even, which is what makes them integer-valued and a range over them meaningful.",
+      "hex": "51001a01010a636f6e666572656e6365022904000e0100000401220101",
+      "decoded": {
+        "request_id": "1",
+        "namespace_prefix": [
+          "conference"
+        ],
+        "parameters": [
+          {
+            "name": "track_property_filter",
+            "type": "0x29",
+            "value": {
+              "property_type": "14",
+              "ranges": [
+                {
+                  "end": "1",
+                  "start": "1"
+                }
+              ],
+              "set_id": "0"
+            }
+          },
+          {
+            "name": "track_property_filter",
+            "type": "0x29",
+            "value": {
+              "property_type": "34",
+              "ranges": [
+                {
+                  "end": "2",
+                  "start": "1"
+                }
+              ],
+              "set_id": "1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-location-filter",
+      "description": "SUBSCRIBE_TRACKS carrying a two-field LOCATION_FILTER whose StartGroup and StartObject are both 0, the Next Object, so each resulting subscription joins its Track at the Next Object. Section 9.18.1: \"Any Parameter that can be specified on a Subscription (ie: in SUBSCRIBE) is valid in SUBSCRIBE_TRACKS, unless otherwise specified.\" The same section then tells the subscriber it \"can specify a Location Filter and optionally include FILL_PARAMETERS\" to join the Tracks the resulting PUBLISHes start. The LOCATION_FILTER definition (Section 9.20.10) names FETCH, SUBSCRIBE, PUBLISH, REQUEST_UPDATE and PUBLISH_STATE_NOTIFY, the FILL_PARAMETERS definition (Section 9.20.16) names SUBSCRIBE and REQUEST_UPDATE, and Section 9.20.1 makes a parameter in any other message a PROTOCOL_VIOLATION. The two readings disagree from draft-20 on, and only about LOCATION_FILTER and FILL_PARAMETERS: for every other SUBSCRIBE parameter the definition is the \"otherwise specified\". This corpus admits those two on SUBSCRIBE_TRACKS, because Section 9.18.1 instructs the subscriber to send them, and refuses every other parameter the definitions leave out, so this frame decodes rather than closing the session",
+      "hex": "51001201010a636f6e666572656e63650121020000",
+      "decoded": {
+        "request_id": "1",
+        "namespace_prefix": [
+          "conference"
+        ],
+        "parameters": [
+          {
+            "name": "location_filter",
+            "type": "0x21",
+            "value": {
+              "start_group": "0",
+              "start_object": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-location-filter-and-fill-parameters",
+      "description": "SUBSCRIBE_TRACKS carrying a two-field LOCATION_FILTER whose StartGroup and StartObject are both 0, the Next Object, followed by an empty FILL_PARAMETERS (0x23, Type Delta 0x02 from 0x21), the pair Section 9.18.1 names for joining the Tracks the resulting PUBLISHes start (Section 3.5). The empty FILL_PARAMETERS is Length 1 carrying its Number of Parameters, 00. Both parameters are admitted on SUBSCRIBE_TRACKS for the reason with-location-filter gives; a decoder that admits LOCATION_FILTER here and not FILL_PARAMETERS refuses this frame",
+      "hex": "51001501010a636f6e666572656e63650221020000020100",
+      "decoded": {
+        "request_id": "1",
+        "namespace_prefix": [
+          "conference"
+        ],
+        "parameters": [
+          {
+            "name": "location_filter",
+            "type": "0x21",
+            "value": {
+              "start_group": "0",
+              "start_object": "0"
+            }
+          },
+          {
+            "name": "fill_parameters",
+            "type": "0x23",
+            "value": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-fill-parameters",
+      "description": "SUBSCRIBE_TRACKS carrying FILL_PARAMETERS (0x23) alone, its value a two-field LOCATION_FILTER selecting the fill range {100,0} onward for each resulting subscription. The FILL_PARAMETERS definition (Section 9.20.16) names SUBSCRIBE and REQUEST_UPDATE only; Section 9.18.1 names it for SUBSCRIBE_TRACKS, and this corpus admits it there for the reason with-location-filter gives. With no LOCATION_FILTER before it, the outer Type Delta is the absolute type 0x23",
+      "hex": "51001501010a636f6e666572656e63650123050121026400",
+      "decoded": {
+        "request_id": "1",
+        "namespace_prefix": [
+          "conference"
+        ],
+        "parameters": [
+          {
+            "name": "fill_parameters",
+            "type": "0x23",
+            "value": [
+              {
+                "name": "location_filter",
+                "type": "0x21",
+                "value": {
+                  "start_group": "100",
+                  "start_object": "0"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "object-delivery-timeout-out-of-scope",
+      "description": "SUBSCRIBE_TRACKS carrying OBJECT_DELIVERY_TIMEOUT (0x02), 5000 ms. Its definition (Section 9.20.5): \"The OBJECT_DELIVERY_TIMEOUT parameter (Parameter Type 0x02) is a varint. It MAY appear in a SUBSCRIBE, PUBLISH, or REQUEST_UPDATE message.\" Section 9.20.1 requires the receiver to close the session with a PROTOCOL_VIOLATION when a parameter appears in a message its definition does not name. Section 9.18.1's \"Any Parameter that can be specified on a Subscription (ie: in SUBSCRIBE) is valid in SUBSCRIBE_TRACKS, unless otherwise specified\" does not admit it, because the definition is that otherwise-specified. Only LOCATION_FILTER and FILL_PARAMETERS, which Section 9.18.1 names for SUBSCRIBE_TRACKS explicitly, are admitted past their definitions",
+      "hex": "51001101010a636f6e666572656e636501029388",
+      "error": "parameter_out_of_scope",
+      "error_detail": "OBJECT_DELIVERY_TIMEOUT may appear in SUBSCRIBE, PUBLISH or REQUEST_UPDATE; SUBSCRIBE_TRACKS is none of those",
+      "profiles": [
+        "endpoint"
+      ]
+    },
+    {
+      "id": "rendezvous-timeout-out-of-scope",
+      "description": "SUBSCRIBE_TRACKS carrying RENDEZVOUS_TIMEOUT (0x04), 3000 ms. Its definition (Section 9.20.7): \"The RENDEZVOUS_TIMEOUT parameter (Parameter Type 0x04) MAY appear in a SUBSCRIBE message.\" Section 9.20.1 requires the receiver to close the session with a PROTOCOL_VIOLATION when a parameter appears in a message its definition does not name. Section 9.18.1's \"Any Parameter that can be specified on a Subscription (ie: in SUBSCRIBE) is valid in SUBSCRIBE_TRACKS, unless otherwise specified\" does not admit it, because the definition is that otherwise-specified. Only LOCATION_FILTER and FILL_PARAMETERS, which Section 9.18.1 names for SUBSCRIBE_TRACKS explicitly, are admitted past their definitions",
+      "hex": "51001101010a636f6e666572656e636501048bb8",
+      "error": "parameter_out_of_scope",
+      "error_detail": "RENDEZVOUS_TIMEOUT may appear in SUBSCRIBE only",
+      "profiles": [
+        "endpoint"
+      ]
+    },
+    {
+      "id": "subgroup-delivery-timeout-out-of-scope",
+      "description": "SUBSCRIBE_TRACKS carrying SUBGROUP_DELIVERY_TIMEOUT (0x06), 5000 ms. Its definition (Section 9.20.4): \"The SUBGROUP_DELIVERY_TIMEOUT parameter (Parameter Type 0x06) is a varint. It MAY appear in a SUBSCRIBE, PUBLISH, or REQUEST_UPDATE message.\" Section 9.20.1 requires the receiver to close the session with a PROTOCOL_VIOLATION when a parameter appears in a message its definition does not name. Section 9.18.1's \"Any Parameter that can be specified on a Subscription (ie: in SUBSCRIBE) is valid in SUBSCRIBE_TRACKS, unless otherwise specified\" does not admit it, because the definition is that otherwise-specified. Only LOCATION_FILTER and FILL_PARAMETERS, which Section 9.18.1 names for SUBSCRIBE_TRACKS explicitly, are admitted past their definitions",
+      "hex": "51001101010a636f6e666572656e636501069388",
+      "error": "parameter_out_of_scope",
+      "error_detail": "SUBGROUP_DELIVERY_TIMEOUT may appear in SUBSCRIBE, PUBLISH or REQUEST_UPDATE; SUBSCRIBE_TRACKS is none of those",
+      "profiles": [
+        "endpoint"
+      ]
+    },
+    {
+      "id": "subscriber-priority-out-of-scope",
+      "description": "SUBSCRIBE_TRACKS carrying SUBSCRIBER_PRIORITY (0x20), 32. Its definition (Section 9.20.8): \"The SUBSCRIBER_PRIORITY parameter (Parameter Type 0x20) is a uint8. It MAY appear in a SUBSCRIBE, PUBLISH, FETCH, or REQUEST_UPDATE (for a subscription or FETCH).\" Section 9.20.1 requires the receiver to close the session with a PROTOCOL_VIOLATION when a parameter appears in a message its definition does not name. Section 9.18.1's \"Any Parameter that can be specified on a Subscription (ie: in SUBSCRIBE) is valid in SUBSCRIBE_TRACKS, unless otherwise specified\" does not admit it, because the definition is that otherwise-specified. Only LOCATION_FILTER and FILL_PARAMETERS, which Section 9.18.1 names for SUBSCRIBE_TRACKS explicitly, are admitted past their definitions",
+      "hex": "51001001010a636f6e666572656e6365012020",
+      "error": "parameter_out_of_scope",
+      "error_detail": "SUBSCRIBER_PRIORITY may appear in SUBSCRIBE, PUBLISH, FETCH or REQUEST_UPDATE; SUBSCRIBE_TRACKS is none of those",
+      "profiles": [
+        "endpoint"
+      ]
+    },
+    {
+      "id": "new-group-request-out-of-scope",
+      "description": "SUBSCRIBE_TRACKS carrying NEW_GROUP_REQUEST (0x32), 25. Its definition (Section 9.20.20): \"The NEW_GROUP_REQUEST parameter (Parameter Type 0x32) is a varint. It MAY appear in SUBSCRIBE or REQUEST_UPDATE for a subscription.\" Section 9.20.1 requires the receiver to close the session with a PROTOCOL_VIOLATION when a parameter appears in a message its definition does not name. Section 9.18.1's \"Any Parameter that can be specified on a Subscription (ie: in SUBSCRIBE) is valid in SUBSCRIBE_TRACKS, unless otherwise specified\" does not admit it, because the definition is that otherwise-specified. Only LOCATION_FILTER and FILL_PARAMETERS, which Section 9.18.1 names for SUBSCRIBE_TRACKS explicitly, are admitted past their definitions",
+      "hex": "51001001010a636f6e666572656e6365013219",
+      "error": "parameter_out_of_scope",
+      "error_detail": "NEW_GROUP_REQUEST may appear in SUBSCRIBE or REQUEST_UPDATE for a subscription only",
+      "profiles": [
+        "endpoint"
+      ]
+    },
+    {
+      "id": "truncated",
+      "description": "truncated SUBSCRIBE_TRACKS — missing namespace_prefix",
+      "hex": "51000d0101",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading namespace_prefix"
+    }
+  ]
+}

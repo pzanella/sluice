@@ -2,7 +2,7 @@
 
 Current version: **v0.10.0**. Tags follow SemVer (ADR-53). For what each version brought, see [CHANGELOG.md](../CHANGELOG.md).
 
-**Next step:** the rest of the IETF control messages (#6): the messages of drafts 18 to 23, then drafts 7 to 17. Messages already shows each control message on a live session, so a new one needs only its parser. After that, the [v1.0 milestone](https://github.com/pzanella/sluice/milestone/1).
+**Next step:** the control messages of IETF drafts 7 to 17 (#6), such as SUBSCRIBE_ERROR, UNSUBSCRIBE, ANNOUNCE and MAX_REQUEST_ID. Messages already shows each control message on a live session, so a new one needs only its parser. After that, the [v1.0 milestone](https://github.com/pzanella/sluice/milestone/1).
 
 ## v1.0: read the whole protocol
 

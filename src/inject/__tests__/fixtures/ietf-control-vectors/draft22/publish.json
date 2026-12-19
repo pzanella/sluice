@@ -1,0 +1,343 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "publish",
+  "message_type_id": "0x1d",
+  "spec_section": "9.8",
+  "vectors": [
+    {
+      "id": "minimal",
+      "description": "PUBLISH with single-element namespace, track alias 0",
+      "hex": "1d000f0101046c69766505766964656f0000",
+      "decoded": {
+        "request_id": "1",
+        "track_namespace": [
+          "live"
+        ],
+        "track_name": "video",
+        "track_alias": "0",
+        "parameters": [],
+        "track_properties": []
+      }
+    },
+    {
+      "id": "multi-namespace",
+      "description": "PUBLISH with multi-element namespace, track alias 1",
+      "hex": "1d001c03020a636f6e666572656e636506726f6f6d343205617564696f0100",
+      "decoded": {
+        "request_id": "3",
+        "track_namespace": [
+          "conference",
+          "room42"
+        ],
+        "track_name": "audio",
+        "track_alias": "1",
+        "parameters": [],
+        "track_properties": []
+      }
+    },
+    {
+      "id": "with-auth-token",
+      "description": "PUBLISH with AUTHORIZATION_TOKEN parameter (USE_VALUE type=0, value='pub-token'). Section 9.20.2 forbids copying AUTHORIZATION_TOKEN from a SUBSCRIBE_TRACKS into the resulting PUBLISH; this one is the publisher's own",
+      "hex": "1d001c0101046c69766505766964656f0001030b03007075622d746f6b656e",
+      "decoded": {
+        "request_id": "1",
+        "track_namespace": [
+          "live"
+        ],
+        "track_name": "video",
+        "track_alias": "0",
+        "parameters": [
+          {
+            "name": "authorization_token",
+            "type": "0x3",
+            "value": {
+              "alias_type": "3",
+              "token_type": "0",
+              "token_value": "7075622d746f6b656e"
+            }
+          }
+        ],
+        "track_properties": []
+      }
+    },
+    {
+      "id": "with-expires",
+      "description": "PUBLISH with EXPIRES parameter (60000ms)",
+      "hex": "1d00130101046c69766505766964656f000108c0ea60",
+      "decoded": {
+        "request_id": "1",
+        "track_namespace": [
+          "live"
+        ],
+        "track_name": "video",
+        "track_alias": "0",
+        "parameters": [
+          {
+            "name": "expires",
+            "type": "0x8",
+            "value": "60000"
+          }
+        ],
+        "track_properties": []
+      }
+    },
+    {
+      "id": "with-largest-object",
+      "description": "PUBLISH with LARGEST_OBJECT parameter (group=5, object=10)",
+      "hex": "1d00120101046c69766505766964656f000109050a",
+      "decoded": {
+        "request_id": "1",
+        "track_namespace": [
+          "live"
+        ],
+        "track_name": "video",
+        "track_alias": "0",
+        "parameters": [
+          {
+            "name": "largest_object",
+            "type": "0x9",
+            "value": {
+              "group": "5",
+              "object": "10"
+            }
+          }
+        ],
+        "track_properties": []
+      }
+    },
+    {
+      "id": "with-forward",
+      "description": "PUBLISH with FORWARD parameter (forward=1)",
+      "hex": "1d00110101046c69766505766964656f00011001",
+      "decoded": {
+        "request_id": "1",
+        "track_namespace": [
+          "live"
+        ],
+        "track_name": "video",
+        "track_alias": "0",
+        "parameters": [
+          {
+            "name": "forward",
+            "type": "0x10",
+            "value": "1"
+          }
+        ],
+        "track_properties": []
+      }
+    },
+    {
+      "id": "with-subscriber-priority",
+      "description": "PUBLISH carrying SUBSCRIBER_PRIORITY (0x20) as an initial Subscription Parameter. Draft-19 carried this on PUBLISH_OK; draft-20 moved it onto PUBLISH, and the subscriber changes it afterwards with REQUEST_UPDATE",
+      "hex": "1d00110101046c69766505766964656f00012020",
+      "decoded": {
+        "request_id": "1",
+        "track_namespace": [
+          "live"
+        ],
+        "track_name": "video",
+        "track_alias": "0",
+        "parameters": [
+          {
+            "name": "subscriber_priority",
+            "type": "0x20",
+            "value": "32"
+          }
+        ],
+        "track_properties": []
+      }
+    },
+    {
+      "id": "with-group-order",
+      "description": "PUBLISH carrying GROUP_ORDER (0x22, descending) as an initial Subscription Parameter, added to PUBLISH in draft-20",
+      "hex": "1d00110101046c69766505766964656f00012202",
+      "decoded": {
+        "request_id": "1",
+        "track_namespace": [
+          "live"
+        ],
+        "track_name": "video",
+        "track_alias": "0",
+        "parameters": [
+          {
+            "name": "group_order",
+            "type": "0x22",
+            "value": "2"
+          }
+        ],
+        "track_properties": []
+      }
+    },
+    {
+      "id": "with-object-delivery-timeout",
+      "description": "PUBLISH carrying OBJECT_DELIVERY_TIMEOUT (0x02) as an initial Subscription Parameter, added to PUBLISH in draft-20",
+      "hex": "1d00120101046c69766505766964656f0001029388",
+      "decoded": {
+        "request_id": "1",
+        "track_namespace": [
+          "live"
+        ],
+        "track_name": "video",
+        "track_alias": "0",
+        "parameters": [
+          {
+            "name": "object_delivery_timeout",
+            "type": "0x2",
+            "value": "5000"
+          }
+        ],
+        "track_properties": []
+      }
+    },
+    {
+      "id": "with-subgroup-delivery-timeout",
+      "description": "PUBLISH carrying SUBGROUP_DELIVERY_TIMEOUT (0x06) as an initial Subscription Parameter, added to PUBLISH in draft-20",
+      "hex": "1d00120101046c69766505766964656f0001069f40",
+      "decoded": {
+        "request_id": "1",
+        "track_namespace": [
+          "live"
+        ],
+        "track_name": "video",
+        "track_alias": "0",
+        "parameters": [
+          {
+            "name": "subgroup_delivery_timeout",
+            "type": "0x6",
+            "value": "8000"
+          }
+        ],
+        "track_properties": []
+      }
+    },
+    {
+      "id": "with-location-filter",
+      "description": "PUBLISH carrying a type 0x05 LOCATION_FILTER, i.e. delivery starts at the Next Object relative to Largest Object. Section 9.20.9: \"If Location Filter Type is 0x05, no fields follow and it specifies the Next Object.\" Draft-21 wrote this as a two-field filter whose StartGroup and StartObject were both 0; in draft-22 those bytes are the absolute start {0,0}, so this vector keeps its meaning and changes its bytes. LOCATION_FILTER gained PUBLISH in draft-20 and lost PUBLISH_OK",
+      "hex": "1d00110101046c69766505766964656f00012105",
+      "decoded": {
+        "request_id": "1",
+        "track_namespace": [
+          "live"
+        ],
+        "track_name": "video",
+        "track_alias": "0",
+        "parameters": [
+          {
+            "name": "location_filter",
+            "type": "0x21",
+            "value": {
+              "filter_type": "5"
+            }
+          }
+        ],
+        "track_properties": []
+      }
+    },
+    {
+      "id": "with-initial-subscription-parameters",
+      "description": "PUBLISH resulting from a SUBSCRIBE_TRACKS, stating the new subscription's initial Subscription Parameters explicitly. Draft-19 said such parameters were \"not explicitly communicated\" apart from FORWARD and GROUP_ORDER; draft-22 Section 3.6.2 requires the publisher to communicate them, and the subscriber applies each parameter's own default for any it omits. GROUP_ORDER is one a SUBSCRIBE_TRACKS can carry and the publisher echoes. SUBSCRIBER_PRIORITY is not: its definition (Section 9.20.7) names SUBSCRIBE, PUBLISH, FETCH and REQUEST_UPDATE, so a SUBSCRIBE_TRACKS carrying it is refused (subscribe-tracks.json subscriber-priority-out-of-scope), and the value here is one the publisher states on its own in a message that may carry it",
+      "hex": "1d00130101046c69766505766964656f000220200201",
+      "decoded": {
+        "request_id": "1",
+        "track_namespace": [
+          "live"
+        ],
+        "track_name": "video",
+        "track_alias": "0",
+        "parameters": [
+          {
+            "name": "subscriber_priority",
+            "type": "0x20",
+            "value": "32"
+          },
+          {
+            "name": "group_order",
+            "type": "0x22",
+            "value": "1"
+          }
+        ],
+        "track_properties": []
+      }
+    },
+    {
+      "id": "with-track-properties",
+      "description": "PUBLISH with track properties: OBJECT_DELIVERY_TIMEOUT=10000ms, MAX_CACHE_DURATION=30000ms, DEFAULT_PUBLISHER_PRIORITY=64",
+      "hex": "1d00180101046c69766505766964656f000002a71002c075300a40",
+      "decoded": {
+        "request_id": "1",
+        "track_namespace": [
+          "live"
+        ],
+        "track_name": "video",
+        "track_alias": "0",
+        "parameters": [],
+        "track_properties": [
+          {
+            "name": "object_delivery_timeout",
+            "type": "0x2",
+            "value": "10000"
+          },
+          {
+            "name": "max_cache_duration",
+            "type": "0x4",
+            "value": "30000"
+          },
+          {
+            "name": "default_publisher_priority",
+            "type": "0xe",
+            "value": "64"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-subgroup-delivery-timeout-property",
+      "description": "PUBLISH with SUBGROUP_DELIVERY_TIMEOUT track property (8000ms, type 0x06)",
+      "hex": "1d00120101046c69766505766964656f0000069f40",
+      "decoded": {
+        "request_id": "1",
+        "track_namespace": [
+          "live"
+        ],
+        "track_name": "video",
+        "track_alias": "0",
+        "parameters": [],
+        "track_properties": [
+          {
+            "name": "subgroup_delivery_timeout",
+            "type": "0x6",
+            "value": "8000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-immutable-properties",
+      "description": "PUBLISH with IMMUTABLE_PROPERTIES track property containing a nested KVP",
+      "hex": "1d00130101046c69766505766964656f00000b02022a",
+      "decoded": {
+        "request_id": "1",
+        "track_namespace": [
+          "live"
+        ],
+        "track_name": "video",
+        "track_alias": "0",
+        "parameters": [],
+        "track_properties": [
+          {
+            "name": "immutable_properties",
+            "raw_hex": "022a",
+            "type": "0xb"
+          }
+        ]
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated PUBLISH — missing track_namespace",
+      "hex": "1d000e0101046c69",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading track_namespace"
+    }
+  ]
+}
