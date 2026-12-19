@@ -216,3 +216,8 @@ CMAF init segment (`ftyp` or `moov`) or a JSON object (a catalog that came befor
 for example a player in the page and a reader in a worker. A replay picks its trace by URL only, so both sessions got the same
 trace, and the player got the answers of the reader. Play now sends the part of the page and the part of the worker together,
 each one marked for its side, and a side with no part for a Play stops what it had armed.
+
+**ADR-64 — Control messages go on the row of their chunk.** On a live session, the page reads the control messages of each
+chunk and sends them with its row, not as rows of their own, so the list does not show the same bytes twice. A message is on
+the chunk where it ends; what the app sends is read after the rules, so a dropped message has no badge. Fields are shortened
+in the page and checked again by the panel with the same limits, and they are read only while a panel is open.

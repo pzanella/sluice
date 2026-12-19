@@ -49,7 +49,12 @@ export interface LiteTracker {
 
 const trackKey = (track: LiteTrack): string => `${track.broadcast}\u0000${track.name}`;
 
-export function createLiteTracker(version: number, onCatalog?: (broadcast: string, json: string) => void): LiteTracker {
+/** `onMessage` gets each request that the app writes first on a stream: SUBSCRIBE (type 2) or TRACK (type 6). */
+export function createLiteTracker(
+  version: number,
+  onCatalog?: (broadcast: string, json: string) => void,
+  onMessage?: (type: number, name: string, fields: Record<string, number | string>) => void,
+): LiteTracker {
   const renditions = new Map<string, Map<string, Rendition>>();
   const lastCatalog = new Map<string, string>();
   const subscribes = new Map<number, LiteTrack>();
@@ -87,6 +92,7 @@ export function createLiteTracker(version: number, onCatalog?: (broadcast: strin
     const track = { broadcast: broadcast.value, name: name.value };
     if (id) subscribes.set(id.value, track);
     else asked.set(streamId, track);
+    onMessage?.(type.value, id ? 'SUBSCRIBE' : 'TRACK', { ...(id ? { subscribe_id: id.value } : {}), broadcast: broadcast.value, track: name.value });
     return true;
   };
 

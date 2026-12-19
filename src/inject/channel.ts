@@ -356,6 +356,7 @@ export function createChannel(nonce: string, env: ChannelEnv, inWorker = false):
           ...(ctx.injected ? { injected: true as const } : {}),
           ...(ctx.outgoing ? { outgoing: true as const } : {}),
           ...(ctx.moqt ? { moqt: ctx.moqt } : {}),
+          ...(ctx.control ? { control: ctx.control } : {}),
           delayMs: result.delayMs,
           preview,
           at: env.now(),

@@ -6,6 +6,7 @@ import {
   parsePanelMessage,
   parsePanelRequest,
   parseRuntimeMessage,
+  moqControl,
   PROTOCOL_LIMITS,
   type TrafficItem,
 } from '../protocol';
@@ -66,6 +67,42 @@ describe('parseRuntimeMessage', () => {
 
   it.each([[-1], [1.5], [NaN], ['1']])('rejects id %s', (id) => {
     expect(parseRuntimeMessage({ v: 1, type: 'traffic', id, payload: { items: [item] } }).ok).toBe(false);
+  });
+
+  it('checks the control messages of a traffic item with the limits that Sluice keeps', () => {
+    const bidi = { sessionId: 1, streamId: 0, kind: 'bidi', seq: 0, byteLength: 1, outcome: 'passed', modified: false, delayMs: 0, preview: '', at: 1 };
+    const message = (control: unknown): unknown => ({ v: 1, type: 'traffic', id: 1, payload: { items: [{ ...bidi, control }] } });
+    const good = [{ type: 0x50, name: 'SUBSCRIBE_NAMESPACE', fields: { request_id: 1, track_namespace_prefix: ['live'] } }, { type: 5, fields: {} }, { type: 3, fields: {}, cut: true }];
+    const parsed = parseRuntimeMessage(JSON.parse(JSON.stringify(message(good))));
+    expect(parsed.ok && parsed.value.type === 'traffic' ? parsed.value.payload.items[0]?.control : null).toEqual(good);
+    const bad = [
+      [],
+      Array.from({ length: 17 }, () => ({ type: 1, fields: {} })),
+      [{ type: 1, name: '<b>', fields: {} }],
+      [{ type: 1, fields: {}, extra: 1 }],
+      [{ type: -1, fields: {} }],
+      [{ type: 1, fields: { Bad: 1 } }],
+      [{ type: 1, fields: { n: 2 ** 60 } }],
+      [{ type: 1, fields: { n: { deep: 1 } } }],
+      [{ type: 1, fields: { list: Array.from({ length: 33 }, () => 'a') } }],
+      [{ type: 1, fields: { text: 'a'.repeat(257) } }],
+      [{ type: 1, fields: Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`f${'_'.repeat(i)}`, 1])) }],
+      [{ type: 1, fields: { a: 'x'.repeat(250), b: 'x'.repeat(250) } }],
+      [{ type: 1, fields: [] }],
+      [{ type: 1, fields: {}, cut: false }],
+    ];
+    for (const control of bad) expect(parseRuntimeMessage(message(control)).ok, JSON.stringify(control).slice(0, 80)).toBe(false);
+  });
+
+  it('keeps a control message within the limits, or sends it without its fields', () => {
+    expect(moqControl(3, 'SUBSCRIBE', { request_id: 2 ** 60, track_name: 'v'.repeat(300), track_namespace: Array.from({ length: 40 }, () => 'n'.repeat(50)), Bad: 1 })).toEqual({
+      type: 3,
+      name: 'SUBSCRIBE',
+      fields: {},
+      cut: true,
+    });
+    expect(moqControl(3, 'SUBSCRIBE', { request_id: 2 ** 60, track_name: 'v'.repeat(300) })).toEqual({ type: 3, name: 'SUBSCRIBE', fields: { track_name: 'v'.repeat(256) } });
+    expect(moqControl(3, 'not a name', {})).toEqual({ type: 3, fields: {} });
   });
 
   it('rejects unknown envelope and payload fields', () => {

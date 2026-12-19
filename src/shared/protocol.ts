@@ -54,6 +54,42 @@ interface StreamOpen {
   at: number;
 }
 
+/** A MoQ control message that ended in a chunk, with the fields that Sluice reads of it. */
+export interface MoqControl {
+  type: number;
+  /** Only for the messages that Sluice can name. */
+  name?: string;
+  fields: Record<string, number | string | string[]>;
+  /** The fields were too long to send: only the type and the name came. */
+  cut?: true;
+}
+
+/** Limits of the control messages of one chunk. The page is not trusted, so the panel checks them again. */
+const CONTROL_LIMITS = { messages: 16, fields: 16, text: 256, list: 32, chars: 480 } as const;
+const CONTROL_NAME = /^[A-Z_]{1,32}$/;
+const CONTROL_FIELD = /^[a-z_]{1,32}$/;
+
+/**
+ * The message as it goes to the panel: texts and lists shortened, numbers that are not exact left out, and no fields if they
+ * are still too long. The list keeps the first messages of the chunk.
+ */
+export function moqControl(type: number, name: string | undefined, fields: Record<string, number | string | string[]>): MoqControl {
+  // No prototype: a field name such as __proto__ stays a field.
+  const kept = Object.create(null) as MoqControl['fields'];
+  for (const [key, value] of Object.entries(fields).slice(0, CONTROL_LIMITS.fields)) {
+    if (!CONTROL_FIELD.test(key)) continue;
+    if (typeof value === 'number') {
+      if (Number.isSafeInteger(value) && value >= 0) kept[key] = value;
+    } else if (typeof value === 'string') kept[key] = value.slice(0, CONTROL_LIMITS.text);
+    else kept[key] = value.slice(0, CONTROL_LIMITS.list).map((part) => part.slice(0, CONTROL_LIMITS.text));
+  }
+  const message: MoqControl = { type, ...(name !== undefined && CONTROL_NAME.test(name) ? { name } : {}), fields: kept };
+  return JSON.stringify(kept).length > CONTROL_LIMITS.chars ? { type: message.type, ...(message.name ? { name: message.name } : {}), fields: {}, cut: true } : message;
+}
+
+/** At most this many messages in one chunk go to the panel. */
+export const MAX_CONTROLS = CONTROL_LIMITS.messages;
+
 export interface TrafficItem {
   sessionId: number;
   /** Null for datagrams. */
@@ -70,6 +106,8 @@ export interface TrafficItem {
   outgoing?: true;
   /** Set when this is one MoQT object, and the size and preview are of its payload. */
   moqt?: { trackAlias: number; fetch?: number; group: number; subgroup: number | null; object: number; track?: string; key?: boolean; mediaUs?: number };
+  /** MoQ control messages that ended in this chunk, in order. */
+  control?: MoqControl[];
   delayMs: number;
   /** Base64 of the first bytes of the chunk. */
   preview: string;
@@ -345,7 +383,7 @@ function streamOpen(check: Check, value: unknown, path: string): StreamOpen | un
 
 function trafficItem(check: Check, value: unknown, path: string): TrafficItem | undefined {
   const raw = check.object(value, path, [
-    'sessionId', 'streamId', 'kind', 'seq', 'byteLength', 'outcome', 'modified', 'injected', 'outgoing', 'moqt', 'delayMs', 'preview', 'at',
+    'sessionId', 'streamId', 'kind', 'seq', 'byteLength', 'outcome', 'modified', 'injected', 'outgoing', 'moqt', 'control', 'delayMs', 'preview', 'at',
   ]);
   if (!raw) return undefined;
   const kind = check.oneOf(raw.kind, `${path}.kind`, TRAFFIC_KINDS);
@@ -382,8 +420,53 @@ function trafficItem(check: Check, value: unknown, path: string): TrafficItem | 
       };
     }
   }
+  const control = raw.control === undefined ? undefined : controls(check, raw.control, `${path}.control`);
   if (check.errors.length > 0) return undefined;
-  return { ...out, ...(raw.injected === true ? { injected: true } : {}), ...(raw.outgoing === true ? { outgoing: true } : {}), ...(moqt ? { moqt } : {}) } as TrafficItem;
+  return { ...out, ...(raw.injected === true ? { injected: true } : {}), ...(raw.outgoing === true ? { outgoing: true } : {}), ...(moqt ? { moqt } : {}), ...(control ? { control } : {}) } as TrafficItem;
+}
+
+/** The same limits as `moqControl`, so a page cannot send more than Sluice itself would. */
+function controls(check: Check, value: unknown, path: string): MoqControl[] | undefined {
+  const list = check.list(value, path, CONTROL_LIMITS.messages, 1);
+  if (!list) return undefined;
+  const out = list.map((item, i): MoqControl | undefined => {
+    const at = `${path}[${i}]`;
+    const raw = check.object(item, at, ['type', 'name', 'fields', 'cut']);
+    if (!raw) return undefined;
+    const type = check.integer(raw.type, `${at}.type`);
+    if (raw.name !== undefined && (typeof raw.name !== 'string' || !CONTROL_NAME.test(raw.name))) check.fail(`${at}.name`, 'must be a message name');
+    if (raw.cut !== undefined && raw.cut !== true) check.fail(`${at}.cut`, 'must be true');
+    const fields = controlFields(check, raw.fields, `${at}.fields`);
+    if (type === undefined || fields === undefined) return undefined;
+    return { type, ...(typeof raw.name === 'string' ? { name: raw.name } : {}), fields: fields as MoqControl['fields'], ...(raw.cut === true ? { cut: true } : {}) };
+  });
+  return out.every((item) => item !== undefined) ? out : undefined;
+}
+
+function controlFields(check: Check, value: unknown, path: string): MoqControl['fields'] | undefined {
+  // Field names are checked by their shape, not from a list: each message has its own.
+  const keys = typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.keys(value) : [];
+  if (keys.length > CONTROL_LIMITS.fields) return check.fail(path, `must have at most ${CONTROL_LIMITS.fields} fields`);
+  const raw = check.object(value, path, keys.filter((key) => CONTROL_FIELD.test(key)));
+  if (!raw) return undefined;
+  const out = Object.create(null) as MoqControl['fields'];
+  for (const key of Object.keys(raw)) {
+    const item = raw[key];
+    const at = `${path}.${key}`;
+    if (typeof item === 'number') {
+      const number = check.integer(item, at);
+      if (number !== undefined) out[key] = number;
+    } else if (typeof item === 'string') {
+      const text = check.string(item, at, CONTROL_LIMITS.text);
+      if (text !== undefined) out[key] = text;
+    } else {
+      const parts = check.list(item, at, CONTROL_LIMITS.list);
+      const texts = parts?.map((part, i) => check.string(part, `${at}[${i}]`, CONTROL_LIMITS.text));
+      if (texts?.every((text) => text !== undefined)) out[key] = texts as string[];
+    }
+  }
+  if (JSON.stringify(out).length > CONTROL_LIMITS.chars) return check.fail(path, `must be at most ${CONTROL_LIMITS.chars} characters as JSON`);
+  return out;
 }
 
 function traffic(check: Check, value: unknown, path: string): { items: TrafficItem[] } | undefined {

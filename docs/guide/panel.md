@@ -55,13 +55,28 @@ A row shows what the **app got**. For a dropped chunk, it shows the original and
 
 ## Detail tabs
 
-Select a row, then pick a tab: **Hex**, **Text** or **JSON**. Until you pick one, a binary payload opens in **Hex** and other
-payloads in **Text**.
+Select a row, then pick a tab: **Hex**, **Text**, **JSON**, and **Fields** on a row with a control message. Until you pick
+one, a row with a control message opens in **Fields**, a binary payload in **Hex** and other payloads in **Text**.
 
 - **Hex** shows the bytes.
 - **Text** decodes the bytes as UTF-8.
 - **JSON** adds indent and line breaks, and keeps numbers and repeated keys as they came. If the payload is not valid
   JSON, it says so.
+- **Fields** shows what the MoQ control messages that end in this chunk say, as a tree: their type, their name and the
+  fields that Sluice reads.
+
+## Control messages
+
+On a live MoQ session, the row of a chunk where a control message ends has a badge with its name, such as `SUBSCRIBE`.
+A message that came in two chunks is on the second one. A chunk with more messages has a badge for each, up to three, then
+a count. A message that Sluice cannot name shows its type, such as `0x05`. The filter box also finds rows by these names.
+
+- IETF MoQT, drafts 7 to 23: the messages on the streams that the app opened, sent and received. Sluice reads the fields of
+  SUBSCRIBE, SUBSCRIBE_OK, FETCH and, from draft 18, SUBSCRIBE_NAMESPACE. The others have their type and no fields.
+- moq-lite 3 to 6: the SUBSCRIBE or TRACK that the app writes first on a stream, with its broadcast and track.
+
+Fields that are too long come with their name only. A message that a rule drops never reaches the server, so it has no
+badge.
 
 The note next to the tabs shows the sequence number (`Seq`). For a stream it adds "A chunk is not a message of the
 app". For a long payload it says "First 4.0 KiB of 5.9 KiB": the panel keeps at most the first 4 KiB of each chunk.
@@ -103,7 +118,7 @@ the page, and no payload does.
 
 - `Tab` moves to the message list. It is a list box.
 - In the list: `Up`, `Down`, `PageUp`, `PageDown`, `Home` and `End` select a row.
-- In the **Hex / Text / JSON** tabs and in the view tabs (**Monitor / Tracks / Messages / Rules / Record**): `Left` and `Right` switch tab.
+- In the **Hex / Text / JSON / Fields** tabs and in the view tabs (**Monitor / Tracks / Messages / Rules / Record**): `Left` and `Right` switch tab.
 
 ## Narrow panel
 

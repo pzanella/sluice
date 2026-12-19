@@ -1,4 +1,5 @@
 // Wraps what the app writes: a send stream or the writable side of datagrams. See ADR-29. Rules with `direction` act here.
+import type { MoqControl } from '../shared/protocol';
 import type { HoldDecision, HoldOffer } from './hold';
 import type { ChunkContext, PipelineResult } from './pipeline';
 
@@ -15,9 +16,17 @@ export interface OutgoingDeps {
   onChunk: (byteLength: number) => void;
   /** Called before the write, so the bytes are still readable. */
   onResult?: (ctx: ChunkContext, input: Uint8Array<ArrayBuffer>, result: PipelineResult) => void;
+  /** Reads the bytes that will go out, in order, before the result: it gives the control messages that end in them. */
+  decode?: (data: Uint8Array<ArrayBuffer>) => MoqControl[] | undefined;
   /** Sees the bytes that the network gets, in order. It must copy what it keeps. */
   onSent?: (data: Uint8Array<ArrayBuffer>) => void;
   hold?: (ctx: ChunkContext, data: Uint8Array<ArrayBuffer>, offer: HoldOffer) => { decision: Promise<HoldDecision>; cancel: () => void };
+}
+
+/** What is dropped never reaches the server, so it is not read. */
+function withControl(deps: OutgoingDeps, ctx: ChunkContext, data: Uint8Array<ArrayBuffer> | null): ChunkContext {
+  const control = data && data.byteLength > 0 ? deps.decode?.(data) : undefined;
+  return control ? { ...ctx, control } : ctx;
 }
 
 /** Null for a value that is not bytes. The native stream then throws its own TypeError. */
@@ -87,9 +96,9 @@ export function wrapWritable(native: WritableStream, meta: OutgoingMeta, deps: O
           const decided = await decision;
           cancels.delete(cancel);
           data = decided.action === 'edit' ? decided.data : decided.action === 'forward' ? data : null;
-          if (decided.action !== 'gone') deps.onResult?.(ctx, bytes, { data, delayMs: result.delayMs });
+          if (decided.action !== 'gone') deps.onResult?.(withControl(deps, ctx, data), bytes, { data, delayMs: result.delayMs });
         } else {
-          deps.onResult?.(ctx, bytes, result);
+          deps.onResult?.(withControl(deps, ctx, data), bytes, result);
         }
         if (!data || data.byteLength === 0) return undefined;
         if (result.delayMs > 0) await sleep(result.delayMs);

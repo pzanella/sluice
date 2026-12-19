@@ -241,6 +241,13 @@ describe('PanelStore', () => {
     expect(store.visibleRows(null, 'absent')).toHaveLength(0);
   });
 
+  it('finds a row by the name of a control message that ends in it', () => {
+    const store = new PanelStore();
+    const control = [{ type: 0x50, name: 'SUBSCRIBE_NAMESPACE', fields: { request_id: 1 } }];
+    store.handle(traffic([item({ kind: 'bidi', streamId: 0, preview: btoa('P'), control }), item()]));
+    expect(store.visibleRows(null, 'subscribe_namespace').map((row) => row.item.control)).toEqual([control]);
+  });
+
   it('adds up the counters of all frames, and what they could not send', () => {
     const store = new PanelStore();
     const stats = createStatsForTest();
