@@ -1,0 +1,90 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "subscribe_tracks",
+  "message_type_id": "0x51",
+  "spec_section": "10.19",
+  "vectors": [
+    {
+      "id": "single-prefix",
+      "description": "SUBSCRIBE_TRACKS with single-element prefix (new message type 0x51 in draft-18; results in PUBLISH messages for matching tracks)",
+      "hex": "51000e01010a636f6e666572656e636500",
+      "decoded": {
+        "request_id": "1",
+        "namespace_prefix": [
+          "conference"
+        ],
+        "parameters": []
+      }
+    },
+    {
+      "id": "multi-prefix",
+      "description": "SUBSCRIBE_TRACKS with multi-element prefix",
+      "hex": "51000f0302046c6976650673706f72747300",
+      "decoded": {
+        "request_id": "3",
+        "namespace_prefix": [
+          "live",
+          "sports"
+        ],
+        "parameters": []
+      }
+    },
+    {
+      "id": "with-forward-zero",
+      "description": "SUBSCRIBE_TRACKS with FORWARD parameter set to 0 (resulting PUBLISH messages will have FORWARD=0)",
+      "hex": "51001001010a636f6e666572656e6365011000",
+      "decoded": {
+        "request_id": "1",
+        "namespace_prefix": [
+          "conference"
+        ],
+        "parameters": [
+          {
+            "name": "forward",
+            "type": "0x10",
+            "value": "0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-auth-token",
+      "description": "SUBSCRIBE_TRACKS with AUTHORIZATION_TOKEN parameter (USE_VALUE type=0, value='tracks-tok')",
+      "hex": "51001c01010a636f6e666572656e636501030c0300747261636b732d746f6b",
+      "decoded": {
+        "request_id": "1",
+        "namespace_prefix": [
+          "conference"
+        ],
+        "parameters": [
+          {
+            "name": "authorization_token",
+            "type": "0x3",
+            "value": {
+              "alias_type": "3",
+              "token_type": "0",
+              "token_value": "747261636b732d746f6b"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "empty-prefix",
+      "description": "SUBSCRIBE_TRACKS with zero-element prefix (subscribes to all tracks)",
+      "hex": "510003070000",
+      "decoded": {
+        "request_id": "7",
+        "namespace_prefix": [],
+        "parameters": []
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated SUBSCRIBE_TRACKS — missing namespace_prefix",
+      "hex": "51000d0101",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading namespace_prefix"
+    }
+  ]
+}

@@ -191,6 +191,28 @@ describe('.moqtrace export (ADR-57)', () => {
     expect(shown.map((item) => JSON.parse(atob(item.preview)) as unknown)).toEqual([{ type: '0x50', name: 'SUBSCRIBE_NAMESPACE', ...fields }]);
   });
 
+  it('names a track from a PUBLISH on a stream that the server opened (draft 22)', () => {
+    const u16 = (n: number): number[] => [n >> 8, n & 0xff];
+    // PUBLISH on a stream the server opened: request 1, namespace (live), track video, alias 7, no parameters, no properties.
+    const publish = [1, 1, ...text('live'), ...text('video'), 7, 0, 0];
+    // A subgroup stream of alias 7: type 0x10, alias 7, group 0, priority, then object 0 with one byte.
+    const trace: TraceFile = {
+      format: 'sluice-trace',
+      version: 1,
+      url: 'https://relay.test/moq',
+      protocol: 'moqt-22',
+      close: null,
+      events: [
+        { t: 0, kind: 'bidi', streamId: 2, origin: 'remote', data: b64([0x1d, ...u16(publish.length), ...publish]), fin: false },
+        { t: 1, kind: 'uni', streamId: 3, origin: 'remote', data: b64([0x10, 7, 0, 0x80, 0, 1, 0x61]), fin: true },
+      ],
+    };
+    const read = readMoqtrace(traceToMoqtrace(trace) as Uint8Array);
+    const control = read?.segments[0]?.events.find((event) => event.e === 0);
+    expect(control).toMatchObject({ d: 1, mt: 0x1d, msg: { request_id: 1, track_name: 'video', track_alias: 7 } });
+    expect(objectsOf(moqtraceToMessages(read as NonNullable<typeof read>, 'doc', 'x').messages).map((item) => item.moqt?.track)).toEqual(['video']);
+  });
+
   it('gives datagrams IDs from 2^62 up, as the format asks', () => {
     // Draft 16 object datagram: type 0x00, alias 9, group 8, object 0, priority, payload.
     const trace: TraceFile = { format: 'sluice-trace', version: 1, url: 'https://relay.test/moq', protocol: 'moqt-16', close: null, events: [{ t: 1, kind: 'datagram', streamId: null, origin: 'remote', data: b64([0x00, 9, 8, 0, 0x80, 0x61]), fin: false }] };

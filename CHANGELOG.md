@@ -9,6 +9,9 @@ All notable changes to this project are written here. The format follows
 ### Added
 - On a live MoQ session, the row of a chunk where a control message ends has a badge with its name, and a **Fields** tab shows
   what it says. IETF MoQT drafts 7 to 23 and moq-lite 3 to 6. The filter finds rows by these names (#6).
+- IETF MoQT drafts 18 to 23: every control message has its name and the fields before its parameters, such as PUBLISH,
+  REQUEST_ERROR, NAMESPACE and GOAWAY, also on the streams that the server opens. A PUBLISH of the server names its track
+  (#6).
 - In an opened `.moqtrace` file, Messages shows the name of SUBSCRIBE, SUBSCRIBE_OK, FETCH and SUBSCRIBE_NAMESPACE next to the
   type number, on IETF MoQT sessions.
 

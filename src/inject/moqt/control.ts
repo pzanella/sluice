@@ -15,6 +15,29 @@ const FETCH = 0x16;
 const STANDALONE_FETCH = 0x1;
 /** Drafts 18 to 23. Before, the type was 0x11 and the layout was another one. */
 const SUBSCRIBE_NAMESPACE = 0x50;
+const PUBLISH = 0x1d;
+/**
+ * Drafts 18 to 23: the other control messages, by type, from the tables of the draft texts. A name that holds only for some
+ * drafts says which. Layouts checked with the MIT test vectors in the fixtures.
+ */
+const LATE_NAMES: Record<number, string | ((draft: number) => string | undefined)> = {
+  0x02: 'REQUEST_UPDATE',
+  0x05: 'REQUEST_ERROR',
+  0x06: 'PUBLISH_NAMESPACE',
+  0x07: 'REQUEST_OK',
+  0x08: 'NAMESPACE',
+  0x0b: 'PUBLISH_DONE',
+  0x0d: 'TRACK_STATUS',
+  0x0e: 'NAMESPACE_DONE',
+  0x0f: (draft) => (draft === 18 ? 'PUBLISH_BLOCKED' : 'PUBLISH_SKIPPED'),
+  0x10: 'GOAWAY',
+  0x18: (draft) => (draft <= 22 ? 'FETCH_OK' : undefined),
+  [PUBLISH]: 'PUBLISH',
+  0x1e: (draft) => (draft === 18 ? 'PUBLISH_OK' : undefined),
+  0x22: (draft) => (draft >= 20 ? 'PUBLISH_STATE_NOTIFY' : undefined),
+  [SUBSCRIBE_NAMESPACE]: 'SUBSCRIBE_NAMESPACE',
+  0x51: 'SUBSCRIBE_TRACKS',
+};
 /** Drafts 18 to 23: the parameters that can come before GROUP_ORDER, and how each value is written. */
 type ParameterShape = 'varint' | 'bytes' | 'location' | 'byte' | 'filter';
 const PARAMETER_SHAPES: Record<number, ParameterShape> = {
@@ -77,7 +100,9 @@ export function controlName(draft: number, type: number): string | undefined {
   if (type === SUBSCRIBE) return 'SUBSCRIBE';
   if (type === SUBSCRIBE_OK) return 'SUBSCRIBE_OK';
   if (type === FETCH) return 'FETCH';
-  return type === SUBSCRIBE_NAMESPACE && draft >= 18 ? 'SUBSCRIBE_NAMESPACE' : undefined;
+  if (draft < 18) return undefined;
+  const name = LATE_NAMES[type];
+  return typeof name === 'function' ? name(draft) : name;
 }
 
 /** `onCatalog` gets each new catalog, with its namespace joined by `/`. */
@@ -130,8 +155,8 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
     return { value, next: at };
   };
 
-  /** SUBSCRIBE: the IDs that come first in this draft, the namespace (a tuple), then the name. */
-  const subscribe = (streamId: number, body: Uint8Array): ControlMessage['fields'] => {
+  /** SUBSCRIBE: the IDs that come first in this draft, the namespace (a tuple), then the name. One that the server sends names nothing. */
+  const subscribe = (streamId: number, body: Uint8Array, local = true): ControlMessage['fields'] => {
     const fields: ControlMessage['fields'] = {};
     const first = readInt(body, 0);
     if (!first) return fields;
@@ -157,6 +182,7 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
     const name = readText(body, tuple.next);
     if (!name) return fields;
     fields.track_name = name.value;
+    if (!local) return fields;
     if (namespaces.size < MAX_NAMES || namespaces.has(name.value)) namespaces.set(name.value, namespace.join('/'));
     remember(subscribed, first.value, name.value);
     if (alias !== null) remember(names, alias, name.value);
@@ -257,12 +283,80 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
     return fields;
   };
 
-  /** SUBSCRIBE_NAMESPACE, drafts 18 to 23: its request ID, then the namespace prefix. An empty prefix asks for every namespace. */
-  const subscribeNamespace = (body: Uint8Array): ControlMessage['fields'] => {
-    const request = readInt(body, 0);
-    if (!request) return {};
-    const prefix = readTuple(body, request.next);
-    return { request_id: request.value, ...(prefix ? { track_namespace_prefix: prefix.value } : {}) };
+  /**
+   * The other messages of drafts 18 to 23: the fields that come before their parameters. Each field is kept once it is read,
+   * so a message cut short keeps what it has. A PUBLISH that the server sends names its track alias.
+   */
+  const late = (type: number, body: Uint8Array, local: boolean): ControlMessage['fields'] => {
+    const fields: ControlMessage['fields'] = {};
+    let at = 0;
+    const int = (key: string): boolean => {
+      const value = readInt(body, at);
+      if (!value) return false;
+      fields[key] = value.value;
+      at = value.next;
+      return true;
+    };
+    const text = (key: string): boolean => {
+      const value = readText(body, at);
+      if (!value) return false;
+      fields[key] = value.value;
+      at = value.next;
+      return true;
+    };
+    const tuple = (key: string): boolean => {
+      const value = readTuple(body, at);
+      if (!value) return false;
+      fields[key] = value.value;
+      at = value.next;
+      return true;
+    };
+    switch (type) {
+      case 0x02:
+        int('request_id');
+        break;
+      case 0x05:
+        if (int('error_code') && int('retry_interval')) text('reason_phrase');
+        break;
+      case 0x06:
+        if (int('request_id')) tuple(draft >= 22 ? 'track_namespace_prefix' : 'track_namespace');
+        break;
+      case 0x08:
+      case 0x0e:
+        tuple('namespace_suffix');
+        break;
+      case 0x0b:
+        if (int('status_code') && int('stream_count')) text('reason_phrase');
+        break;
+      case 0x0d:
+        return subscribe(0, body, false);
+      case 0x0f:
+        if (tuple('namespace_suffix')) text('track_name');
+        break;
+      case 0x10:
+        // Draft 18 can end it with a Request ID.
+        if (text('new_session_uri') && int('timeout') && draft === 18 && at < body.length) int('request_id');
+        break;
+      case 0x18: {
+        if (draft > 22 || body.length === 0) break;
+        fields.end_of_track = body[0] as number;
+        at = 1;
+        if (int('end_group')) int('end_object');
+        break;
+      }
+      case PUBLISH:
+        if (int('request_id') && tuple('track_namespace') && text('track_name') && int('track_alias') && !local) {
+          const name = fields.track_name as string;
+          if (namespaces.size < MAX_NAMES || namespaces.has(name)) namespaces.set(name, (fields.track_namespace as string[]).join('/'));
+          remember(names, fields.track_alias as number, name);
+        }
+        break;
+      case SUBSCRIBE_NAMESPACE:
+      case 0x51:
+        if (int('request_id')) tuple('track_namespace_prefix');
+        break;
+    }
+    return fields;
   };
 
   const subscribeOk = (streamId: number, body: Uint8Array): ControlMessage['fields'] => {
@@ -299,10 +393,15 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
       if (end > all.length) break;
       const body = all.subarray(length.next, end);
       let fields: ControlMessage['fields'] = {};
-      if (local && type.value === SUBSCRIBE) fields = subscribe(streamId, body);
+      if (type.value === SUBSCRIBE && (local || draft >= 18)) fields = subscribe(streamId, body, local);
       else if (local && type.value === FETCH) fields = fetch(body);
-      else if (local && draft >= 18 && type.value === SUBSCRIBE_NAMESPACE) fields = subscribeNamespace(body);
       else if (!local && type.value === SUBSCRIBE_OK) fields = subscribeOk(streamId, body);
+      else if (local && draft >= 18 && type.value === SUBSCRIBE_OK) {
+        // The answer of the app to the server: it names nothing here.
+        const alias = readInt(body, 0);
+        fields = alias ? { track_alias: alias.value } : {};
+      }
+      else if (draft >= 18) fields = late(type.value, body, local);
       onMessage?.({ local, streamId, type: type.value, raw: all.slice(0, end), fields });
       all = all.slice(end);
     }

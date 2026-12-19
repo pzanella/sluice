@@ -19,8 +19,10 @@ const namespaceBody = [1, 2, ...text('live'), ...text('room'), 0];
 const SUBSCRIBE_NAMESPACE = [0x50, 0, namespaceBody.length, ...namespaceBody];
 /** Draft 18 SUBSCRIBE_OK: track alias 9, then the rest of the answer. */
 const SUBSCRIBE_OK = [0x04, 0, 3, 9, 0, 0];
-/** Draft 18 REQUEST_ERROR, a type Sluice does not name. */
+/** Draft 18 REQUEST_ERROR: code 0, retry 0, no reason. */
 const REQUEST_ERROR = [0x05, 0, 3, 0, 0, 0];
+/** A type that draft 18 keeps reserved, so Sluice has no name for it. */
+const RESERVED = [0x20, 0, 1, 0];
 
 function setup(protocol: string, panel = true) {
   const kit = createMockWebTransport();
@@ -51,17 +53,39 @@ describe('control messages on the rows of the panel', () => {
     expect(rows.map((row) => row.control)).toEqual([undefined, [{ type: 0x50, name: 'SUBSCRIBE_NAMESPACE', fields: { request_id: 1, track_namespace_prefix: ['live', 'room'] } }]]);
   });
 
-  it('IETF draft 18: two answers in one chunk give one row with both, the one with no name by its type', async () => {
+  it('IETF draft 18: three answers in one chunk give one row with all, the one with no name by its type', async () => {
     const { kit, rows, session } = setup('moqt-18');
     const { stream } = await open(session);
     const reading = readAll(stream.readable.getReader());
-    kit.sessions[0]?.createdBidis[0]?.source.push([...SUBSCRIBE_OK, ...REQUEST_ERROR]).close();
+    kit.sessions[0]?.createdBidis[0]?.source.push([...SUBSCRIBE_OK, ...REQUEST_ERROR, ...RESERVED]).close();
     await reading;
     expect(rows.filter((row) => !row.outgoing).map((row) => row.control)).toEqual([
       [
         { type: 0x04, name: 'SUBSCRIBE_OK', fields: { track_alias: 9 } },
-        { type: 0x05, fields: {} },
+        { type: 0x05, name: 'REQUEST_ERROR', fields: { error_code: 0, retry_interval: 0, reason_phrase: '' } },
+        { type: 0x20, fields: {} },
       ],
+    ]);
+  });
+
+  it('IETF draft 22: a PUBLISH on a stream the server opens is on its row, and the answer of the app too', async () => {
+    const { kit, rows, session } = setup('moqt-22');
+    await session.ready;
+    await settle();
+    const reader = session.incomingBidirectionalStreams.getReader();
+    const opened = kit.sessions[0]?.openBidi();
+    const { value: stream } = await reader.read();
+    if (!stream || !opened) throw new Error('no stream');
+    const reading = readAll(stream.readable.getReader());
+    // PUBLISH: request 1, namespace (live), track video, alias 7, no parameters, no properties.
+    const body = [1, 1, ...text('live'), ...text('video'), 7, 0, 0];
+    opened.source.push([0x1d, 0, body.length, ...body]).close();
+    await reading;
+    // REQUEST_OK of the app, as PUBLISH_OK: no parameters, no properties.
+    await stream.writable.getWriter().write(Uint8Array.from([0x07, 0, 2, 0, 0]));
+    expect(rows.map((row) => [row.outgoing, row.control?.[0]?.name, row.control?.[0]?.fields])).toEqual([
+      [false, 'PUBLISH', { request_id: 1, track_namespace: ['live'], track_name: 'video', track_alias: 7 }],
+      [true, 'REQUEST_OK', {}],
     ]);
   });
 

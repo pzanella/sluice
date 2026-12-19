@@ -4,6 +4,22 @@ import { DEFAULT_CONFIG } from '../../src/shared/rules';
 import { expect, test } from './fixtures';
 import { choose, openDemo, openPanel } from './helpers';
 
+
+/** Opens a WebTransport session to the echo server with one MoQT draft, and waits until the panel shows it: what the app
+ * sends before the panel captures this page is not in the list. */
+async function connectEcho(page: Page, panel: Page, draft: number): Promise<void> {
+  await page.evaluate(async (protocol) => {
+    const config = (await (await fetch('/config.json')).json()) as { wtPort: number; certHash: string };
+    const value = Uint8Array.from(config.certHash.match(/../g) ?? [], (byte) => parseInt(byte, 16));
+    const options = { protocols: [protocol], serverCertificateHashes: [{ algorithm: 'sha-256', value }] } as WebTransportOptions;
+    const transport = new WebTransport(`https://localhost:${config.wtPort}/echo`, options);
+    await transport.ready;
+    (window as unknown as { __keep: unknown }).__keep = transport;
+  }, `moqt-${draft}`);
+  await panel.getByRole('tab', { name: 'Messages' }).click();
+  await expect(panel.locator('.session-state').first()).toContainText(`MoQT draft ${draft}`, { timeout: 10_000 });
+}
+
 test.describe('panel on a site that is off', () => {
   test.use({ granted: false });
 
@@ -516,13 +532,9 @@ test.describe('inject', () => {
   test('a live IETF session: the row of a control message has its name, and Fields shows what it says', async ({ page, worker, extensionId }) => {
     await openDemo(page);
     const panel = await openPanel(page, worker, extensionId);
+    await connectEcho(page, panel, 18);
     await page.evaluate(async () => {
-      const config = (await (await fetch('/config.json')).json()) as { wtPort: number; certHash: string };
-      const value = Uint8Array.from(config.certHash.match(/../g) ?? [], (byte) => parseInt(byte, 16));
-      const options = { protocols: ['moqt-18'], serverCertificateHashes: [{ algorithm: 'sha-256', value }] } as WebTransportOptions;
-      const transport = new WebTransport(`https://localhost:${config.wtPort}/echo`, options);
-      await transport.ready;
-      (window as unknown as { __keep: unknown }).__keep = transport;
+      const transport = (window as unknown as { __keep: WebTransport }).__keep;
       const text = (word: string): number[] => [word.length, ...new TextEncoder().encode(word)];
       const body = [1, 2, ...text('live'), ...text('room'), 0];
       const { writable } = await transport.createBidirectionalStream();
@@ -545,9 +557,39 @@ test.describe('inject', () => {
     await expect(panel.getByRole('listbox', { name: 'Messages' }).getByRole('option').filter({ hasText: 'sent' })).toHaveCount(1);
   });
 
+  test('a live IETF draft 22 session: a PUBLISH and its echo both show their fields', async ({ page, worker, extensionId }) => {
+    await openDemo(page);
+    const panel = await openPanel(page, worker, extensionId);
+    await connectEcho(page, panel, 22);
+    await page.evaluate(async () => {
+      const transport = (window as unknown as { __keep: WebTransport }).__keep;
+      const text = (word: string): number[] => [word.length, ...new TextEncoder().encode(word)];
+      // PUBLISH: request 2, namespace (live), track video, alias 7, no parameters, no properties.
+      const body = [2, 1, ...text('live'), ...text('video'), 7, 0, 0];
+      const { readable, writable } = await transport.createBidirectionalStream();
+      const writer = writable.getWriter();
+      await writer.write(Uint8Array.from([0x1d, 0, body.length, ...body]));
+      await writer.close();
+      await new Response(readable).arrayBuffer();
+    });
+    await panel.getByLabel('Filter payload text').fill('publish');
+    const rows = panel.getByRole('listbox', { name: 'Messages' }).getByRole('option');
+    // What the app sent, and what the server sent back.
+    await expect(rows).toHaveCount(2, { timeout: 10_000 });
+    for (const row of await rows.all()) {
+      await row.click();
+      const tree = panel.locator('.json-tree');
+      await expect(tree).toContainText('name: "PUBLISH"');
+      await expect(tree).toContainText('track_name: "video"');
+      await expect(tree).toContainText('track_alias: 7');
+    }
+  });
+
   test('a live moq-lite session: the SUBSCRIBE of each track is on its row', async ({ page, worker, extensionId }) => {
     await openDemo(page);
     const panel = await openPanel(page, worker, extensionId);
+    // A session that the panel shows tells that capture is on, so the first SUBSCRIBE is not lost.
+    await connectEcho(page, panel, 22);
     await page.evaluate(() => window.__demo.startMoq());
     await panel.getByRole('tab', { name: 'Tracks' }).click();
     await expect(panel.getByRole('article', { name: 'Track video' })).toBeVisible({ timeout: 10_000 });
@@ -571,13 +613,9 @@ test.describe('inject', () => {
     const panel = await openPanel(page, worker, extensionId);
     await panel.getByRole('tab', { name: 'Record' }).click();
     await panel.getByRole('button', { name: 'Start recording' }).click();
+    await connectEcho(page, panel, 18);
     const sent = await page.evaluate(async () => {
-      const config = (await (await fetch('/config.json')).json()) as { wtPort: number; certHash: string };
-      const value = Uint8Array.from(config.certHash.match(/../g) ?? [], (byte) => parseInt(byte, 16));
-      const options = { protocols: ['moqt-18'], serverCertificateHashes: [{ algorithm: 'sha-256', value }] } as WebTransportOptions;
-      const transport = new WebTransport(`https://localhost:${config.wtPort}/echo`, options);
-      await transport.ready;
-      (window as unknown as { __keep: unknown }).__keep = transport;
+      const transport = (window as unknown as { __keep: WebTransport }).__keep;
       const text = (word: string): number[] => [word.length, ...new TextEncoder().encode(word)];
       // Request 1, prefix (live, room), no parameters.
       const body = [1, 2, ...text('live'), ...text('room'), 0];
@@ -593,12 +631,14 @@ test.describe('inject', () => {
     });
     // The server got the bytes as the app wrote them.
     expect(sent.back).toEqual(sent.message);
+    await panel.getByRole('tab', { name: 'Record' }).click();
     await panel.getByRole('button', { name: 'Stop recording' }).click();
     const [download] = await Promise.all([panel.waitForEvent('download'), panel.getByRole('button', { name: 'Export .moqtrace' }).click()]);
     const file = readFileSync((await download.path()) as string);
     await panel.getByLabel('Open a .moqtrace').setInputFiles({ name: 'export.moqtrace', mimeType: 'application/octet-stream', buffer: file });
     await panel.getByRole('tab', { name: 'Messages' }).click();
-    const row = panel.getByRole('listbox', { name: 'Messages' }).getByRole('option').filter({ hasText: 'track_namespace_prefix' });
+    // What the app sent. The server echoes it, so the same message also came back.
+    const row = panel.getByRole('listbox', { name: 'Messages' }).getByRole('option').filter({ hasText: 'track_namespace_prefix' }).filter({ hasText: 'sent' });
     await expect(row).toHaveCount(1);
     await row.click();
     await expect(panel.locator('.detail pre')).toHaveText('{"type":"0x50","name":"SUBSCRIBE_NAMESPACE","request_id":1,"track_namespace_prefix":["live","room"]}');
