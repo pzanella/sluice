@@ -171,6 +171,26 @@ describe('.moqtrace export (ADR-57)', () => {
     expect(objectsOf(messages).map((item) => item.moqt)).toEqual([{ trackAlias: 2, fetch: 2, group: 0, subgroup: 0, object: 0, track: 'catalog' }]);
   });
 
+  it('writes SUBSCRIBE_NAMESPACE of draft 18 with its fields, and shows its name when the file is opened', () => {
+    // Request 1, prefix (live, room), no parameters.
+    const body = [1, 2, ...text('live'), ...text('room'), 0];
+    const trace: TraceFile = {
+      format: 'sluice-trace',
+      version: 1,
+      url: 'https://relay.test/moq',
+      protocol: 'moqt-18',
+      close: null,
+      events: [{ t: 0, kind: 'bidi', streamId: 0, origin: 'local', data: null, fin: false, sent: b64([0x50, 0, body.length, ...body]) }],
+    };
+    const read = readMoqtrace(traceToMoqtrace(trace) as Uint8Array) as NonNullable<ReturnType<typeof readMoqtrace>>;
+    const fields = { request_id: 1, track_namespace_prefix: ['live', 'room'] };
+    expect(read.segments[0]?.events.find((event) => event.e === 0)).toMatchObject({ mt: 0x50, msg: fields });
+    const shown = moqtraceToMessages(read, 'doc', 'x').messages.flatMap((message) =>
+      message.type === 'frame-message' && message.payload.message.type === 'traffic' ? message.payload.message.payload.items : [],
+    );
+    expect(shown.map((item) => JSON.parse(atob(item.preview)) as unknown)).toEqual([{ type: '0x50', name: 'SUBSCRIBE_NAMESPACE', ...fields }]);
+  });
+
   it('gives datagrams IDs from 2^62 up, as the format asks', () => {
     // Draft 16 object datagram: type 0x00, alias 9, group 8, object 0, priority, payload.
     const trace: TraceFile = { format: 'sluice-trace', version: 1, url: 'https://relay.test/moq', protocol: 'moqt-16', close: null, events: [{ t: 1, kind: 'datagram', streamId: null, origin: 'remote', data: b64([0x00, 9, 8, 0, 0x80, 0x61]), fin: false }] };

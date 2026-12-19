@@ -13,6 +13,8 @@ const SUBSCRIBE_OK = 0x04;
 const MAX_CATALOG_BYTES = 256 * 1024;
 const FETCH = 0x16;
 const STANDALONE_FETCH = 0x1;
+/** Drafts 18 to 23. Before, the type was 0x11 and the layout was another one. */
+const SUBSCRIBE_NAMESPACE = 0x50;
 /** Drafts 18 to 23: the parameters that can come before GROUP_ORDER, and how each value is written. */
 type ParameterShape = 'varint' | 'bytes' | 'location' | 'byte' | 'filter';
 const PARAMETER_SHAPES: Record<number, ParameterShape> = {
@@ -70,6 +72,14 @@ export interface ControlMessage {
   fields: Record<string, number | string | string[]>;
 }
 
+/** The name of a control message that Sluice reads the fields of, or undefined. */
+export function controlName(draft: number, type: number): string | undefined {
+  if (type === SUBSCRIBE) return 'SUBSCRIBE';
+  if (type === SUBSCRIBE_OK) return 'SUBSCRIBE_OK';
+  if (type === FETCH) return 'FETCH';
+  return type === SUBSCRIBE_NAMESPACE && draft >= 18 ? 'SUBSCRIBE_NAMESPACE' : undefined;
+}
+
 /** `onCatalog` gets each new catalog, with its namespace joined by `/`. */
 export function createIetfTracker(draft: number, onMessage?: (message: ControlMessage) => void, onCatalog?: (namespace: string, json: string) => void): IetfTracker {
   const readInt: ReadInt = draft >= 17 ? readVi64 : readVarint;
@@ -105,6 +115,21 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
     return { value: decoder.decode(data.subarray(length.next, length.next + length.value)), next: length.next + length.value };
   };
 
+  /** A namespace, or the first part of one: a count, then that many texts. */
+  const readTuple = (body: Uint8Array, start: number): { value: string[]; next: number } | null => {
+    const count = readInt(body, start);
+    if (!count || count.value > MAX_TUPLE) return null;
+    let at = count.next;
+    const value: string[] = [];
+    for (let i = 0; i < count.value; i++) {
+      const part = readText(body, at);
+      if (!part) return null;
+      value.push(part.value);
+      at = part.next;
+    }
+    return { value, next: at };
+  };
+
   /** SUBSCRIBE: the IDs that come first in this draft, the namespace (a tuple), then the name. */
   const subscribe = (streamId: number, body: Uint8Array): ControlMessage['fields'] => {
     const fields: ControlMessage['fields'] = {};
@@ -125,18 +150,11 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
       if (!value) return fields;
       at = value.next;
     }
-    const count = readInt(body, at);
-    if (!count || count.value > MAX_TUPLE) return fields;
-    at = count.next;
-    const namespace: string[] = [];
-    for (let i = 0; i < count.value; i++) {
-      const part = readText(body, at);
-      if (!part) return fields;
-      namespace.push(part.value);
-      at = part.next;
-    }
+    const tuple = readTuple(body, at);
+    if (!tuple) return fields;
+    const namespace = tuple.value;
     fields.track_namespace = namespace;
-    const name = readText(body, at);
+    const name = readText(body, tuple.next);
     if (!name) return fields;
     fields.track_name = name.value;
     if (namespaces.size < MAX_NAMES || namespaces.has(name.value)) namespaces.set(name.value, namespace.join('/'));
@@ -149,18 +167,9 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
 
   /** Namespace (a tuple), then the name. */
   const readTrack = (body: Uint8Array, start: number): { namespace: string[]; name: string; next: number } | null => {
-    const count = readInt(body, start);
-    if (!count || count.value > MAX_TUPLE) return null;
-    let at = count.next;
-    const namespace: string[] = [];
-    for (let i = 0; i < count.value; i++) {
-      const part = readText(body, at);
-      if (!part) return null;
-      namespace.push(part.value);
-      at = part.next;
-    }
-    const name = readText(body, at);
-    return name ? { namespace, name: name.value, next: name.next } : null;
+    const namespace = readTuple(body, start);
+    const name = namespace && readText(body, namespace.next);
+    return name ? { namespace: namespace.value, name: name.value, next: name.next } : null;
   };
 
   /** Draft 18: the GROUP_ORDER parameter, read past the parameters before it. Null when it is not there or cannot be reached. */
@@ -248,6 +257,14 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
     return fields;
   };
 
+  /** SUBSCRIBE_NAMESPACE, drafts 18 to 23: its request ID, then the namespace prefix. An empty prefix asks for every namespace. */
+  const subscribeNamespace = (body: Uint8Array): ControlMessage['fields'] => {
+    const request = readInt(body, 0);
+    if (!request) return {};
+    const prefix = readTuple(body, request.next);
+    return { request_id: request.value, ...(prefix ? { track_namespace_prefix: prefix.value } : {}) };
+  };
+
   const subscribeOk = (streamId: number, body: Uint8Array): ControlMessage['fields'] => {
     if (draft <= 11) return {};
     if (draft >= 17) {
@@ -284,6 +301,7 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
       let fields: ControlMessage['fields'] = {};
       if (local && type.value === SUBSCRIBE) fields = subscribe(streamId, body);
       else if (local && type.value === FETCH) fields = fetch(body);
+      else if (local && draft >= 18 && type.value === SUBSCRIBE_NAMESPACE) fields = subscribeNamespace(body);
       else if (!local && type.value === SUBSCRIBE_OK) fields = subscribeOk(streamId, body);
       onMessage?.({ local, streamId, type: type.value, raw: all.slice(0, end), fields });
       all = all.slice(end);

@@ -8,8 +8,9 @@ What Sluice cannot do, or does with limits. The README lists the main ones.
   fields. A recording also turns it on. This applies from the next stream, and adds up to one frame of delay. Objects wait until they are complete, up to 16 MiB. With IETF drafts, a track has its name once
   its SUBSCRIBE went by (and SUBSCRIBE_OK from draft 12); a track that the server publishes on its own (PUBLISH) has only its alias. Names were checked with a real server on drafts 14, 16, 18 and 22. With moq-lite, rules can use the track name. Fetch streams are cut into objects on drafts 11 to 23 only. Their layouts were checked against the draft texts, and draft 18 with a real server. From draft 20 a fetch stream can also answer a SUBSCRIBE (a fill fetch): its objects get the track of that SUBSCRIBE. If the last object of a stream with the END_OF_GROUP bit is dropped, the app
   takes the object before it as the end of the group (ADR-23). Object datagrams were tested only with vectors and unit tests. Streams were tested with a real server on drafts 14, 16, 18 and 22 only.
-- **IETF MoQT: what is not read yet.** Messages shows the fields of SUBSCRIBE, SUBSCRIBE_OK and FETCH. Other control messages
-  show their type and bytes, with no fields. The media time of CMAF fragments is not read, so the lag and A/V offset checks
+- **IETF MoQT: what is not read yet.** On a live session, Messages shows control messages as bytes. In an opened
+  `.moqtrace` file it shows the name and the fields of SUBSCRIBE, SUBSCRIBE_OK, FETCH and, from draft 18, SUBSCRIBE_NAMESPACE.
+  Sluice writes other control messages to that file with their type and bytes, with no fields. The media time of CMAF fragments is not read, so the lag and A/V offset checks
   of the Monitor have no data on IETF sessions. A replay gives the streams of an IETF session at their recorded time, not
   after the request of the app: a player much slower than in the recording can miss them.
 - **Workers with a CSP `worker-src` without `blob:` cannot be instrumented.** They stay native (ADR-14), and the panel

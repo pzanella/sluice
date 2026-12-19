@@ -191,7 +191,7 @@ export function Detail({ row }: { row: MessageRow | null }) {
           (json.ok ? (
             <>
               {json.flat && <div class="empty">Valid JSON, but too deep to indent. This is the text as it came.</div>}
-              json.flat ? <pre class="wrap">{jsonText}</pre> : <JsonTree text={json.text} />
+              {json.flat ? <pre class="wrap">{jsonText}</pre> : <JsonTree text={json.text} />}
             </>
           ) : (
             <div class="empty">{cut ? 'Not valid JSON. Only the first part of this payload is here.' : 'Not valid JSON.'}</div>

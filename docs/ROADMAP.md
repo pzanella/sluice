@@ -2,7 +2,7 @@
 
 Current version: **v0.10.0**. Tags follow SemVer (ADR-53). For what each version brought, see [CHANGELOG.md](../CHANGELOG.md).
 
-**Next step:** SUBSCRIBE_NAMESPACE on draft 18 (#18), then the rest of the IETF control messages (#6). After that, the [v1.0 milestone](https://github.com/pzanella/sluice/milestone/1).
+**Next step:** the rest of the IETF control messages (#6). After that, the [v1.0 milestone](https://github.com/pzanella/sluice/milestone/1).
 
 ## v1.0: read the whole protocol
 

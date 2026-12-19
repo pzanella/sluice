@@ -6,6 +6,14 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+### Added
+- In an opened `.moqtrace` file, Messages shows the name of SUBSCRIBE, SUBSCRIBE_OK, FETCH and SUBSCRIBE_NAMESPACE next to the
+  type number, on IETF MoQT sessions.
+
+### Fixed
+- SUBSCRIBE_NAMESPACE (0x50, drafts 18 to 23) is read: the `.moqtrace` export has its request ID and its namespace prefix (#18).
+- The JSON tab of a message shows only the tree. Before, it also showed a piece of code and the same JSON as plain text.
+
 ## [0.10.0] - 2026-12-03
 
 ### Added
