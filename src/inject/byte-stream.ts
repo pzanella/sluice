@@ -1,7 +1,7 @@
 // Wraps a native byte ReadableStream in a new `type: 'bytes'` stream that goes through the pipeline.
 // The app can use default and BYOB readers. See the skill `wt-wrapper-invariants`.
 import type { ConnectionAction, TrafficKind } from '../shared/rules';
-import type { InjectFailure } from '../shared/protocol';
+import type { InjectFailure, MoqControl } from '../shared/protocol';
 import type { HoldDecision, HoldOffer } from './hold';
 import type { ObjectFramer, ObjectUnit } from './moqt/objects';
 import type { ChunkContext, PipelineResult } from './pipeline';
@@ -29,7 +29,8 @@ export interface ByteStreamDeps {
   /** With none, the stream has a budget of its own. */
   budget?: DelayBudget;
   /** What the network delivered, before any rule. It must copy what it keeps. */
-  onRaw?: (data: Uint8Array<ArrayBuffer> | null, fin: boolean) => void;
+  /** What it returns is the control messages that ended in this chunk, for a stream with no framer. */
+  onRaw?: (data: Uint8Array<ArrayBuffer> | null, fin: boolean) => MoqControl[] | undefined;
   /** Gives the caller a way to deliver a chunk from the panel. It returns why not, or null. */
   exposeInject?: (inject: (data: Uint8Array<ArrayBuffer>) => InjectFailure | null) => void;
   /** A rule asked for a stall, a close or a reset. A reset is done here: the stream errors for the app (ADR-41). */
@@ -326,8 +327,8 @@ export function wrapByteStream(native: NativeStream, meta: StreamMeta, deps: Byt
   };
 
   /** One chunk, or the payload of one object. */
-  function handle(input: Uint8Array<ArrayBuffer>, unit?: ObjectUnit): void {
-    const ctx: ChunkContext = { ...meta, seq: seq++, data: input, ...(unit?.moqt ? { moqt: unit.moqt } : {}) };
+  function handle(input: Uint8Array<ArrayBuffer>, unit?: ObjectUnit, control?: MoqControl[]): void {
+    const ctx: ChunkContext = { ...meta, seq: seq++, data: input, ...(unit?.moqt ? { moqt: unit.moqt } : {}), ...(control ? { control } : {}) };
     const result = deps.run(ctx);
     if (result.connection) {
       deps.onConnection?.(ctx, result.connection);
@@ -376,12 +377,12 @@ export function wrapByteStream(native: NativeStream, meta: StreamMeta, deps: Byt
         }
         if (!value || value.byteLength === 0) continue;
 
-        deps.onRaw?.(value, false);
+        const control = deps.onRaw?.(value, false);
         deps.onChunk(value.byteLength);
         // A stream must be parsed from its start, so it keeps the choice of its first chunk. Each datagram stands alone.
         if (isDatagram || streamFramer === undefined) streamFramer = deps.framer?.() ?? null;
         if (streamFramer) handleUnits(streamFramer.push(value));
-        else handle(value);
+        else handle(value, undefined, control);
       }
       // FIN from the native stream: deliver what is still delayed, then close.
       // A loop: an inject can join the chain during the wait.

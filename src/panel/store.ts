@@ -630,7 +630,8 @@ export class PanelStore {
         if (typeof scope.stream === 'number' && item.streamId !== scope.stream) return false;
       }
       if (!needle) return true;
-      const label = `${item.kind} ${item.outcome}${item.modified ? ' modified' : ''}${item.injected ? ' injected' : ''}`;
+      const names = item.control?.map((message) => ` ${message.name ?? ''}`).join('').toLowerCase() ?? '';
+      const label = `${item.kind} ${item.outcome}${item.modified ? ' modified' : ''}${item.injected ? ' injected' : ''}${names}`;
       if (label.includes(needle)) return true;
       row.searchText ??= toText(decodePreview(item.preview)).toLowerCase();
       return row.searchText.includes(needle);

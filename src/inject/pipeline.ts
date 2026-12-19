@@ -1,5 +1,6 @@
 // Rule engine: decides for each incoming chunk or datagram if it is dropped, delayed or changed.
 import type { BytePattern, ConnectionAction, MoqtMatch, NetworkStep, Rule, RuleMatch, RuntimeConfig, TrafficKind } from '../shared/rules';
+import type { MoqControl } from '../shared/protocol';
 import type { HoldOffer } from './hold';
 import type { MoqtObjectInfo } from './moqt/objects';
 import { createRandom } from './prng';
@@ -22,6 +23,8 @@ export interface ChunkContext {
   outgoing?: true;
   /** Set when `data` is the payload of one MoQT object. */
   moqt?: MoqtObjectInfo;
+  /** MoQ control messages that ended in this chunk. Only for the panel: rules do not read it. */
+  control?: MoqControl[];
 }
 
 export interface PipelineResult {

@@ -21,7 +21,7 @@ description: Tokens, layout and components of the Sluice UI (DevTools panel, pop
 │ the view of the tab                                                                               │
 └───────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
-- Messages: sidebar with sessions and streams, a virtual list, a detail with Hex / Text / JSON (frames show their track, group and frame).
+- Messages: sidebar with sessions and streams, a virtual list, a detail with Hex / Text / JSON, and Fields for a chunk where a control message ends (frames show their track, group and frame; control messages a badge with their name).
 - Held messages: always visible while one waits, with a countdown. Keys: F forward, E edit, D drop, arrows move.
 - Tabs move with the left and right arrows.
 - Record: [Start recording] (time, replay state, Stop playing) at the top of the view; its tab shows a dot while it records.

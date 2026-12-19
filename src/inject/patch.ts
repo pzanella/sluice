@@ -2,7 +2,7 @@
 // getStats(), ready, closed and the other members work with no change.
 // Nothing is exposed on the page global: the channel with the panel is in channel.ts.
 import type { PanelConnectionAction } from '../shared/protocol';
-import type { HoldOutcome, InjectFailure, InjectKind, ReplayEnd, TraceFile } from '../shared/protocol';
+import { MAX_CONTROLS, moqControl, type HoldOutcome, type InjectFailure, type InjectKind, type MoqControl, type ReplayEnd, type TraceFile } from '../shared/protocol';
 import { DEFAULT_CONFIG, type ConnectionAction, type NetworkStep, type RuntimeConfig } from '../shared/rules';
 import { DEFAULT_QUEUE_MS } from '../shared/profiles';
 import { DelayBudget, syntheticReceiveStream, wrapByteStream, wrapStreamOfStreams, type StreamMeta } from './byte-stream';
@@ -14,7 +14,7 @@ import { createLiteTracker, LITE_VERSIONS, type LiteTracker } from './moqt/lite'
 import { createUniFramer } from './moqt/fetch';
 import { analyzeFrame, isInitSegment, looksLikeJson } from './moqt/media';
 import { createDatagramFramer, readSubgroupStart, type ObjectFramer, type ObjectUnit } from './moqt/objects';
-import { createIetfTracker, type IetfTracker } from './moqt/control';
+import { controlName, createIetfTracker, type IetfTracker } from './moqt/control';
 import { createSetupReader, versionFromOffer, versionFromProtocol, type MoqtVersion } from './moqt/version';
 import { createRecorder, type Recording, type StreamGroup } from './recorder';
 import { createReplaySession, type ReplaySession } from './replay';
@@ -104,6 +104,8 @@ interface Session extends SessionInfo {
   readSetup?: ReturnType<typeof createSetupReader> | null;
   /** Uni streams of a moq-lite session: true for media. */
   mediaStreams?: Map<number, boolean>;
+  /** While one chunk is read by the trackers: the control messages that end in it. */
+  controls?: MoqControl[] | null;
   /** IETF MoQT: the track, group and start of each open subgroup stream, null for other streams (ADR-62). */
   streamGroups?: Map<number, StreamGroup | null>;
   /** Set when the app first reads this kind of message: before that, there is nothing to add to. */
@@ -214,16 +216,41 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
     return { push: (chunk) => name(framer.push(chunk)), end: () => name(framer.end()) };
   };
 
+  /** Keeps a control message for the chunk that the trackers read now, if a panel shows it. */
+  const noteControl = (session: Session, type: number, name: string | undefined, fields: Record<string, number | string | string[]>): void => {
+    if (session.controls && session.controls.length < MAX_CONTROLS) session.controls.push(moqControl(type, name, fields));
+  };
+
+  /** Runs the trackers on one chunk, and gives the control messages that end in it. Only while a panel is open. */
+  const readControls = (session: Session, feed: () => void): MoqControl[] | undefined => {
+    if (!objectView) {
+      feed();
+      return undefined;
+    }
+    session.controls = [];
+    try {
+      feed();
+      return session.controls.length > 0 ? session.controls : undefined;
+    } finally {
+      session.controls = null;
+    }
+  };
+
   const foundMoqt = (session: Session, version: MoqtVersion): void => {
     session.moqt = version;
     if (version.lite !== undefined && LITE_VERSIONS.has(version.lite)) {
-      session.lite = createLiteTracker(version.lite, (broadcast, json) => {
-        session.catalogs = { ...session.catalogs, [broadcast]: json };
-        emit((events) => events.moqCatalog?.(session, broadcast, json));
-      });
+      session.lite = createLiteTracker(
+        version.lite,
+        (broadcast, json) => {
+          session.catalogs = { ...session.catalogs, [broadcast]: json };
+          emit((events) => events.moqCatalog?.(session, broadcast, json));
+        },
+        (type, name, fields) => noteControl(session, type, name, fields),
+      );
     }
     else if (version.draft !== null && OBJECT_DRAFTS.has(version.draft)) {
-      session.ietf = createIetfTracker(version.draft, undefined, (namespace, json) => {
+      const draft = version.draft;
+      session.ietf = createIetfTracker(draft, (message) => noteControl(session, message.type, controlName(draft, message.type), message.fields), (namespace, json) => {
         session.catalogs = { ...session.catalogs, [namespace]: json };
         emit((events) => events.moqCatalog?.(session, namespace, json));
       });
@@ -256,7 +283,10 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
           if (parsed !== 'more') session.readSetup = null;
           if (typeof parsed === 'object') foundMoqt(session, parsed);
         }
-        if (session?.ietf && data && meta.kind === 'bidi' && meta.origin === 'local' && meta.streamId !== null) session.ietf.received(meta.streamId, data);
+        let control: MoqControl[] | undefined;
+        const ietf = session?.ietf;
+        const streamId = meta.streamId;
+        if (session && ietf && data && meta.kind === 'bidi' && meta.origin === 'local' && streamId !== null) control = readControls(session, () => ietf.received(streamId, data));
         if (session) {
           // On its first bytes, a uni stream of a MoQ session says if it is media (ADR-35).
           let media = false;
@@ -286,6 +316,7 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
           }
           if (!session.replaying) recorder.add(session, { kind: meta.kind, streamId: meta.streamId, origin: meta.origin, data, fin }, media, group ?? undefined);
         }
+        return control;
       },
       run: runWithStall,
       framer: () => {
@@ -339,10 +370,18 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
         const session = sessions.get(ctx.sessionId);
         if (session && result.connection?.type === 'close-session') closeSession(session, result.connection.closeCode, result.connection.reason);
       },
+      // Before the delay of a rule, so the row of the chunk can say what it holds.
+      decode: (data) => {
+        const session = sessions.get(meta.sessionId);
+        const streamId = meta.streamId;
+        if (!session || meta.kind !== 'bidi' || streamId === null) return undefined;
+        return readControls(session, () => {
+          session.lite?.sent(streamId, data);
+          session.ietf?.sent(streamId, data);
+        });
+      },
       onSent: (data) => {
         if (meta.kind !== 'bidi' || meta.streamId === null) return;
-        sessions.get(meta.sessionId)?.lite?.sent(meta.streamId, data);
-        sessions.get(meta.sessionId)?.ietf?.sent(meta.streamId, data);
         if (meta.origin === 'local') recorder.sent(meta.sessionId, meta.streamId, data);
       },
       hold: (ctx, data, offer) => {

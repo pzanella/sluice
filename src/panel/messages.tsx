@@ -3,6 +3,24 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { decodePreview, looksBinary, formatBytes, formatTime, listTarget, toHex, toJson, toText, visible, visibleLines } from './format';
 import { JsonTree } from './json-tree';
 import { type MessageRow } from './store';
+import type { MoqControl } from '../shared/protocol';
+
+/** The badge of a control message: its name, or its type when Sluice cannot name it. */
+export const controlLabel = (message: MoqControl): string => message.name ?? `0x${message.type.toString(16).padStart(2, '0')}`;
+/** More badges than this on one row become a count. */
+const MAX_CONTROL_BADGES = 3;
+
+/** What the Fields tab shows: one object for one message, a list for more. */
+function controlJson(control: MoqControl[]): string {
+  // Type and name after the fields, so a field cannot take their place.
+  const shown = control.map((message) => ({
+    ...message.fields,
+    type: `0x${message.type.toString(16).padStart(2, '0')}`,
+    ...(message.name ? { name: message.name } : {}),
+    ...(message.cut ? { note: 'The fields were too long to show.' } : {}),
+  }));
+  return JSON.stringify(shown.length === 1 ? shown[0] : shown);
+}
 
 const ROW_HEIGHT = 22;
 
@@ -38,6 +56,12 @@ function Row(props: { row: MessageRow; index: number; total: number; selected: b
           {item.moqt.track !== undefined && `${visible(item.moqt.track)} `}group {item.moqt.group} {/* IETF objects have a subgroup; moq-lite frames do not. */ item.moqt.subgroup === null && item.kind !== 'datagram' ? 'frame' : 'object'} {item.moqt.object}
         </span>
       )}
+      {item.control?.slice(0, MAX_CONTROL_BADGES).map((message, i) => (
+        <span key={i} class="badge control" title="MoQ control message">
+          {visible(controlLabel(message))}
+        </span>
+      ))}
+      {item.control && item.control.length > MAX_CONTROL_BADGES && <span class="badge control">+{item.control.length - MAX_CONTROL_BADGES}</span>}
       {item.outcome === 'dropped' && <span class="badge dropped">dropped</span>}
       {item.modified && <span class="badge modified">modified</span>}
       {item.injected && <span class="badge injected">injected</span>}
@@ -126,6 +150,7 @@ const DETAIL_TABS = [
   { id: 'hex', label: 'Hex' },
   { id: 'text', label: 'Text' },
   { id: 'json', label: 'JSON' },
+  { id: 'fields', label: 'Fields' },
 ] as const;
 type DetailTab = (typeof DETAIL_TABS)[number]['id'];
 
@@ -133,7 +158,11 @@ export function Detail({ row }: { row: MessageRow | null }) {
   // Until the user picks one: hex for a binary payload, such as a media frame, and text for the rest.
   const [picked, setTab] = useState<DetailTab | null>(null);
   const bytes = useMemo(() => (row ? decodePreview(row.item.preview) : null), [row]);
-  const tab: DetailTab = picked ?? (bytes && looksBinary(bytes) ? 'hex' : 'text');
+  const control = row?.item.control;
+  // Fields only for a chunk where control messages end. A row without them falls back from Fields to the usual tab.
+  const tabs = DETAIL_TABS.filter(({ id }) => id !== 'fields' || control);
+  const tab: DetailTab = picked && tabs.some(({ id }) => id === picked) ? picked : control ? 'fields' : bytes && looksBinary(bytes) ? 'hex' : 'text';
+  const fieldsText = useMemo(() => (tab === 'fields' && control ? controlJson(control) : null), [tab, control]);
   // Not at each render: a large payload is slow here, and traffic renders 5 times per second.
   const json = useMemo(() => (tab === 'json' && bytes ? toJson(bytes) : null), [tab, bytes]);
   const jsonText = useMemo(() => (json?.ok ? visibleLines(json.text) : ''), [json]);
@@ -145,9 +174,9 @@ export function Detail({ row }: { row: MessageRow | null }) {
   const onTabKey = (event: KeyboardEvent): void => {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
     event.preventDefault();
-    const at = DETAIL_TABS.findIndex(({ id }) => id === tab);
-    const step = event.key === 'ArrowRight' ? 1 : DETAIL_TABS.length - 1;
-    const next = DETAIL_TABS[(at + step) % DETAIL_TABS.length];
+    const at = tabs.findIndex(({ id }) => id === tab);
+    const step = event.key === 'ArrowRight' ? 1 : tabs.length - 1;
+    const next = tabs[(at + step) % tabs.length];
     if (next) {
       setTab(next.id);
       document.getElementById(`tab-${next.id}`)?.focus();
@@ -158,7 +187,7 @@ export function Detail({ row }: { row: MessageRow | null }) {
     <div class="detail">
       <div class="tabs">
         <div role="tablist" aria-label="Payload format" class="tablist" onKeyDown={onTabKey}>
-          {DETAIL_TABS.map(({ id, label }) => (
+          {tabs.map(({ id, label }) => (
             <button
               key={id}
               id={`tab-${id}`}
@@ -181,12 +210,15 @@ export function Detail({ row }: { row: MessageRow | null }) {
             ? `MoQ object payload: ${item.moqt.track === undefined ? '' : `track ${visible(item.moqt.track)}, `}${item.moqt.fetch === undefined ? `track alias ${item.moqt.trackAlias}` : `fetch request ${item.moqt.fetch}`}, group ${item.moqt.group}${item.moqt.subgroup === null ? '' : `, subgroup ${item.moqt.subgroup}`}, object ${item.moqt.object}.`
             : item.kind === 'datagram'
               ? ''
-              : 'A chunk is not a message of the app.'}
+              : control
+                ? `A chunk is not a message of the app. MoQ control messages that end in it: ${control.map((message) => visible(controlLabel(message))).join(', ')}.`
+                : 'A chunk is not a message of the app.'}
         </span>
       </div>
       <div id="payload" class="payload" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={0}>
         {tab === 'hex' && <pre>{toHex(bytes)}</pre>}
         {tab === 'text' && <pre class="wrap">{visibleLines(toText(bytes))}</pre>}
+        {fieldsText !== null && <JsonTree text={fieldsText} />}
         {json &&
           (json.ok ? (
             <>

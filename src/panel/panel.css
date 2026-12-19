@@ -708,6 +708,10 @@ button.primary:focus-visible {
   border-color: var(--border);
 }
 
+.badge.control {
+  color: var(--kind-bidi);
+}
+
 .network {
   display: flex;
   flex-wrap: wrap;

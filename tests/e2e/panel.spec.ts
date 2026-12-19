@@ -513,6 +513,59 @@ test.describe('inject', () => {
     await expect(panel.locator('.session-state').first()).toContainText('MoQT draft 16', { timeout: 10_000 });
   });
 
+  test('a live IETF session: the row of a control message has its name, and Fields shows what it says', async ({ page, worker, extensionId }) => {
+    await openDemo(page);
+    const panel = await openPanel(page, worker, extensionId);
+    await page.evaluate(async () => {
+      const config = (await (await fetch('/config.json')).json()) as { wtPort: number; certHash: string };
+      const value = Uint8Array.from(config.certHash.match(/../g) ?? [], (byte) => parseInt(byte, 16));
+      const options = { protocols: ['moqt-18'], serverCertificateHashes: [{ algorithm: 'sha-256', value }] } as WebTransportOptions;
+      const transport = new WebTransport(`https://localhost:${config.wtPort}/echo`, options);
+      await transport.ready;
+      (window as unknown as { __keep: unknown }).__keep = transport;
+      const text = (word: string): number[] => [word.length, ...new TextEncoder().encode(word)];
+      const body = [1, 2, ...text('live'), ...text('room'), 0];
+      const { writable } = await transport.createBidirectionalStream();
+      await writable.getWriter().write(Uint8Array.from([0x50, 0, body.length, ...body]));
+    });
+    const row = panel.getByRole('listbox', { name: 'Messages' }).getByRole('option').filter({ hasText: 'sent' }).filter({ hasText: 'SUBSCRIBE_NAMESPACE' });
+    await expect(row).toHaveCount(1, { timeout: 10_000 });
+    await row.click();
+    await expect(panel.getByRole('tab', { name: 'Fields' })).toHaveAttribute('aria-selected', 'true');
+    const tree = panel.locator('.json-tree');
+    await expect(tree).toContainText('name: "SUBSCRIBE_NAMESPACE"');
+    await expect(tree).toContainText('request_id: 1');
+    await panel.getByRole('button', { name: 'Expand all' }).click();
+    await expect(tree).toContainText('"room"');
+    // The bytes are still there.
+    await panel.getByRole('tab', { name: 'Hex' }).click();
+    await expect(panel.locator('.detail pre')).toContainText('50 00 0d 01');
+    // The filter finds the row by its name.
+    await panel.getByLabel('Filter payload text').fill('subscribe_namespace');
+    await expect(panel.getByRole('listbox', { name: 'Messages' }).getByRole('option').filter({ hasText: 'sent' })).toHaveCount(1);
+  });
+
+  test('a live moq-lite session: the SUBSCRIBE of each track is on its row', async ({ page, worker, extensionId }) => {
+    await openDemo(page);
+    const panel = await openPanel(page, worker, extensionId);
+    await page.evaluate(() => window.__demo.startMoq());
+    await panel.getByRole('tab', { name: 'Tracks' }).click();
+    await expect(panel.getByRole('article', { name: 'Track video' })).toBeVisible({ timeout: 10_000 });
+    await panel.getByRole('tab', { name: 'Messages' }).click();
+    // The list follows the newest rows, so the filter brings back the first ones.
+    await panel.getByLabel('Filter payload text').fill('subscribe');
+    const rows = panel.getByRole('listbox', { name: 'Messages' }).getByRole('option');
+    // The catalog, video and audio.
+    await expect(rows).toHaveCount(3);
+    const tracks: string[] = [];
+    for (const row of await rows.all()) {
+      await row.click();
+      await expect(panel.locator('.json-tree')).toContainText('broadcast: "demo"');
+      tracks.push(/track: "([^"]+)"/.exec(await panel.locator('.json-tree').innerText())?.[1] ?? '');
+    }
+    expect(tracks.sort()).toEqual(['audio', 'catalog.json', 'video']);
+  });
+
   test('SUBSCRIBE_NAMESPACE of draft 18: sent by the app, recorded, exported, and read in the opened file', async ({ page, worker, extensionId }) => {
     await openDemo(page);
     const panel = await openPanel(page, worker, extensionId);
