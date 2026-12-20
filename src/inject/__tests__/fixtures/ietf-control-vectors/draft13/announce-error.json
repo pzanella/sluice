@@ -1,0 +1,85 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "announce_error",
+  "message_type_id": "0x08",
+  "spec_section": "8.25",
+  "vectors": [
+    {
+      "id": "internal-error",
+      "description": "ANNOUNCE_ERROR with Internal Error (0x0)",
+      "hex": "08001101000e696e7465726e616c206572726f72",
+      "decoded": {
+        "request_id": "1",
+        "error_code": "0",
+        "reason_phrase": "internal error"
+      }
+    },
+    {
+      "id": "unauthorized",
+      "description": "ANNOUNCE_ERROR with Unauthorized (0x1)",
+      "hex": "08001101010e6e6f7420617574686f72697a6564",
+      "decoded": {
+        "request_id": "1",
+        "error_code": "1",
+        "reason_phrase": "not authorized"
+      }
+    },
+    {
+      "id": "timeout",
+      "description": "ANNOUNCE_ERROR with Timeout (0x2)",
+      "hex": "080014010211726571756573742074696d6564206f7574",
+      "decoded": {
+        "request_id": "1",
+        "error_code": "2",
+        "reason_phrase": "request timed out"
+      }
+    },
+    {
+      "id": "not-supported",
+      "description": "ANNOUNCE_ERROR with Not Supported (0x3)",
+      "hex": "08001001030d6e6f7420737570706f72746564",
+      "decoded": {
+        "request_id": "1",
+        "error_code": "3",
+        "reason_phrase": "not supported"
+      }
+    },
+    {
+      "id": "uninterested",
+      "description": "ANNOUNCE_ERROR with Uninterested (0x4)",
+      "hex": "08001101040e6e6f7420696e7465726573746564",
+      "decoded": {
+        "request_id": "1",
+        "error_code": "4",
+        "reason_phrase": "not interested"
+      }
+    },
+    {
+      "id": "malformed-auth-token",
+      "description": "ANNOUNCE_ERROR with Malformed Auth Token (0x10)",
+      "hex": "0800170110146d616c666f726d6564206175746820746f6b656e",
+      "decoded": {
+        "request_id": "1",
+        "error_code": "16",
+        "reason_phrase": "malformed auth token"
+      }
+    },
+    {
+      "id": "expired-auth-token",
+      "description": "ANNOUNCE_ERROR with Expired Auth Token (0x12)",
+      "hex": "08001501121265787069726564206175746820746f6b656e",
+      "decoded": {
+        "request_id": "1",
+        "error_code": "18",
+        "reason_phrase": "expired auth token"
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated ANNOUNCE_ERROR — missing reason_phrase",
+      "hex": "0800020100",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading reason_phrase"
+    }
+  ]
+}

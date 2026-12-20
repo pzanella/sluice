@@ -1,0 +1,134 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "request_update",
+  "message_type_id": "0x02",
+  "spec_section": "9.11",
+  "vectors": [
+    {
+      "id": "minimal",
+      "description": "minimal REQUEST_UPDATE with no parameters",
+      "hex": "020003020000",
+      "decoded": {
+        "request_id": "2",
+        "existing_request_id": "0",
+        "parameters": []
+      }
+    },
+    {
+      "id": "with-filter-param",
+      "description": "REQUEST_UPDATE with SUBSCRIPTION_FILTER parameter (AbsoluteStart, group=5, object=0)",
+      "hex": "0200080103012103030500",
+      "decoded": {
+        "request_id": "1",
+        "existing_request_id": "3",
+        "parameters": [
+          {
+            "name": "subscription_filter",
+            "type": "0x21",
+            "value": {
+              "filter_type": "3",
+              "start_group": "5",
+              "start_object": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-filter-absolute-range",
+      "description": "REQUEST_UPDATE with SUBSCRIPTION_FILTER parameter (AbsoluteRange, start group=5 object=0, end group=10)",
+      "hex": "02000901030121040405000a",
+      "decoded": {
+        "request_id": "1",
+        "existing_request_id": "3",
+        "parameters": [
+          {
+            "name": "subscription_filter",
+            "type": "0x21",
+            "value": {
+              "end_group": "10",
+              "filter_type": "4",
+              "start_group": "5",
+              "start_object": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-filter-next-group-start",
+      "description": "REQUEST_UPDATE with SUBSCRIPTION_FILTER parameter (NextGroupStart)",
+      "hex": "020006010301210101",
+      "decoded": {
+        "request_id": "1",
+        "existing_request_id": "3",
+        "parameters": [
+          {
+            "name": "subscription_filter",
+            "type": "0x21",
+            "value": {
+              "filter_type": "1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-filter-largest-object",
+      "description": "REQUEST_UPDATE with SUBSCRIPTION_FILTER parameter (LargestObject)",
+      "hex": "020006010301210102",
+      "decoded": {
+        "request_id": "1",
+        "existing_request_id": "3",
+        "parameters": [
+          {
+            "name": "subscription_filter",
+            "type": "0x21",
+            "value": {
+              "filter_type": "2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-subscriber-priority",
+      "description": "REQUEST_UPDATE with SUBSCRIBER_PRIORITY parameter set to 128",
+      "hex": "020006020101204080",
+      "decoded": {
+        "request_id": "2",
+        "existing_request_id": "1",
+        "parameters": [
+          {
+            "name": "subscriber_priority",
+            "type": "0x20",
+            "value": "128"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-new-group-request",
+      "description": "REQUEST_UPDATE with NEW_GROUP_REQUEST parameter set to 5",
+      "hex": "0200050201013205",
+      "decoded": {
+        "request_id": "2",
+        "existing_request_id": "1",
+        "parameters": [
+          {
+            "name": "new_group_request",
+            "type": "0x32",
+            "value": "5"
+          }
+        ]
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated REQUEST_UPDATE — missing existing_request_id",
+      "hex": "02000302",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading existing_request_id"
+    }
+  ]
+}

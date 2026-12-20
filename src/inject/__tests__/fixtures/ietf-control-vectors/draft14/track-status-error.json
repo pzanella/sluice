@@ -1,0 +1,105 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "track_status_error",
+  "message_type_id": "0x0f",
+  "spec_section": "9.22",
+  "vectors": [
+    {
+      "id": "internal-error",
+      "description": "INTERNAL_ERROR (0x0)",
+      "hex": "0f001101000e696e7465726e616c206572726f72",
+      "decoded": {
+        "request_id": "1",
+        "error_code": "0",
+        "reason_phrase": "internal error"
+      }
+    },
+    {
+      "id": "unauthorized",
+      "description": "UNAUTHORIZED (0x1)",
+      "hex": "0f000f01010c756e617574686f72697a6564",
+      "decoded": {
+        "request_id": "1",
+        "error_code": "1",
+        "reason_phrase": "unauthorized"
+      }
+    },
+    {
+      "id": "timeout",
+      "description": "TIMEOUT (0x2)",
+      "hex": "0f000a01020774696d656f7574",
+      "decoded": {
+        "request_id": "1",
+        "error_code": "2",
+        "reason_phrase": "timeout"
+      }
+    },
+    {
+      "id": "not-supported",
+      "description": "NOT_SUPPORTED (0x3)",
+      "hex": "0f001001030d6e6f7420737570706f72746564",
+      "decoded": {
+        "request_id": "1",
+        "error_code": "3",
+        "reason_phrase": "not supported"
+      }
+    },
+    {
+      "id": "track-does-not-exist",
+      "description": "TRACK_DOES_NOT_EXIST (0x4)",
+      "hex": "0f0017010414747261636b20646f6573206e6f74206578697374",
+      "decoded": {
+        "request_id": "1",
+        "error_code": "4",
+        "reason_phrase": "track does not exist"
+      }
+    },
+    {
+      "id": "invalid-range",
+      "description": "INVALID_RANGE (0x5)",
+      "hex": "0f001001050d696e76616c69642072616e6765",
+      "decoded": {
+        "request_id": "1",
+        "error_code": "5",
+        "reason_phrase": "invalid range"
+      }
+    },
+    {
+      "id": "malformed-auth-token",
+      "description": "MALFORMED_AUTH_TOKEN (0x10)",
+      "hex": "0f00170110146d616c666f726d6564206175746820746f6b656e",
+      "decoded": {
+        "request_id": "1",
+        "error_code": "16",
+        "reason_phrase": "malformed auth token"
+      }
+    },
+    {
+      "id": "expired-auth-token",
+      "description": "EXPIRED_AUTH_TOKEN (0x12)",
+      "hex": "0f001501121265787069726564206175746820746f6b656e",
+      "decoded": {
+        "request_id": "1",
+        "error_code": "18",
+        "reason_phrase": "expired auth token"
+      }
+    },
+    {
+      "id": "empty-reason",
+      "description": "empty reason phrase",
+      "hex": "0f0003010000",
+      "decoded": {
+        "request_id": "1",
+        "error_code": "0",
+        "reason_phrase": ""
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated — missing error_code",
+      "hex": "0f000101",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading error_code"
+    }
+  ]
+}

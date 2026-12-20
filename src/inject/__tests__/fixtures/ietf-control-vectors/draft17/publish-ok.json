@@ -1,0 +1,151 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "publish_ok",
+  "message_type_id": "0x1e",
+  "spec_section": "9.12",
+  "vectors": [
+    {
+      "id": "minimal",
+      "description": "minimal PUBLISH_OK with no parameters",
+      "hex": "1e000100",
+      "decoded": {
+        "parameters": []
+      }
+    },
+    {
+      "id": "with-params",
+      "description": "PUBLISH_OK with SUBSCRIBER_PRIORITY and GROUP_ORDER parameters",
+      "hex": "1e00050220400201",
+      "decoded": {
+        "parameters": [
+          {
+            "name": "subscriber_priority",
+            "type": "0x20",
+            "value": "64"
+          },
+          {
+            "name": "group_order",
+            "type": "0x22",
+            "value": "1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-delivery-timeout",
+      "description": "PUBLISH_OK with DELIVERY_TIMEOUT parameter (5000ms)",
+      "hex": "1e000401029388",
+      "decoded": {
+        "parameters": [
+          {
+            "name": "delivery_timeout",
+            "type": "0x2",
+            "value": "5000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-expires",
+      "description": "PUBLISH_OK with EXPIRES parameter (60000ms)",
+      "hex": "1e00050108c0ea60",
+      "decoded": {
+        "parameters": [
+          {
+            "name": "expires",
+            "type": "0x8",
+            "value": "60000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-largest-object",
+      "description": "PUBLISH_OK carrying LARGEST_OBJECT (0x9), which no PUBLISH_OK may carry",
+      "hex": "1e000401091405",
+      "error": "parameter_out_of_scope",
+      "error_detail": "LARGEST_OBJECT MAY appear in SUBSCRIBE_OK, PUBLISH or REQUEST_OK; on this draft PUBLISH_OK is a message type of its own rather than a REQUEST_OK. Each Message Parameter definition names the message types it may appear in, and a receiving endpoint MUST close the connection with a PROTOCOL_VIOLATION when one appears elsewhere",
+      "profiles": [
+        "endpoint"
+      ]
+    },
+    {
+      "id": "with-forward",
+      "description": "PUBLISH_OK with FORWARD parameter (forward=0, don't forward)",
+      "hex": "1e0003011000",
+      "decoded": {
+        "parameters": [
+          {
+            "name": "forward",
+            "type": "0x10",
+            "value": "0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-subscription-filter",
+      "description": "PUBLISH_OK with SUBSCRIPTION_FILTER parameter (AbsoluteRange, start=5:0, end=20)",
+      "hex": "1e000701210404050014",
+      "decoded": {
+        "parameters": [
+          {
+            "name": "subscription_filter",
+            "type": "0x21",
+            "value": {
+              "end_group": "20",
+              "filter_type": "4",
+              "start_group": "5",
+              "start_object": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-new-group-request",
+      "description": "PUBLISH_OK with NEW_GROUP_REQUEST parameter (group_id=100)",
+      "hex": "1e0003013264",
+      "decoded": {
+        "parameters": [
+          {
+            "name": "new_group_request",
+            "type": "0x32",
+            "value": "100"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-multiple-params",
+      "description": "PUBLISH_OK with SUBSCRIBER_PRIORITY (64), GROUP_ORDER (ascending=1), and NEW_GROUP_REQUEST (10)",
+      "hex": "1e00070320400201100a",
+      "decoded": {
+        "parameters": [
+          {
+            "name": "subscriber_priority",
+            "type": "0x20",
+            "value": "64"
+          },
+          {
+            "name": "group_order",
+            "type": "0x22",
+            "value": "1"
+          },
+          {
+            "name": "new_group_request",
+            "type": "0x32",
+            "value": "10"
+          }
+        ]
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated PUBLISH_OK — missing parameter count",
+      "hex": "1e000201",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading parameter count"
+    }
+  ]
+}

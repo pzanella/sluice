@@ -1,0 +1,51 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "announce_error",
+  "message_type_id": "0x08",
+  "spec_section": "7.10",
+  "vectors": [
+    {
+      "id": "internal-error",
+      "description": "ANNOUNCE_ERROR with Internal Error (0x0)",
+      "hex": "081601046c697665000e696e7465726e616c206572726f72",
+      "decoded": {
+        "track_namespace": [
+          "live"
+        ],
+        "error_code": "0",
+        "reason_phrase": "internal error"
+      }
+    },
+    {
+      "id": "unauthorized",
+      "description": "ANNOUNCE_ERROR with Unauthorized (0x1)",
+      "hex": "081601046c697665010e6e6f7420617574686f72697a6564",
+      "decoded": {
+        "track_namespace": [
+          "live"
+        ],
+        "error_code": "1",
+        "reason_phrase": "not authorized"
+      }
+    },
+    {
+      "id": "uninterested",
+      "description": "ANNOUNCE_ERROR with Uninterested (0x4)",
+      "decoded": {
+        "track_namespace": [
+          "live"
+        ],
+        "error_code": "4",
+        "reason_phrase": "uninterested"
+      },
+      "hex": "081401046c697665040c756e696e7465726573746564"
+    },
+    {
+      "id": "truncated",
+      "description": "truncated ANNOUNCE_ERROR — missing reason_phrase",
+      "hex": "080701046c69766500",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading reason_phrase"
+    }
+  ]
+}

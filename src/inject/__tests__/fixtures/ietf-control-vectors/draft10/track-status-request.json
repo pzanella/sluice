@@ -1,0 +1,26 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "track_status_request",
+  "message_type_id": "0x0d",
+  "spec_section": "8.16",
+  "vectors": [
+    {
+      "id": "basic",
+      "description": "TRACK_STATUS_REQUEST for live/video",
+      "hex": "0d0c01046c69766505766964656f",
+      "decoded": {
+        "track_namespace": [
+          "live"
+        ],
+        "track_name": "video"
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated TRACK_STATUS_REQUEST — missing track_name",
+      "hex": "0d0601046c697665",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading track_name"
+    }
+  ]
+}

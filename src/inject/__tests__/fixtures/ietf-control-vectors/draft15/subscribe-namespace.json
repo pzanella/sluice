@@ -1,0 +1,93 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "subscribe_namespace",
+  "message_type_id": "0x11",
+  "spec_section": "9.23",
+  "vectors": [
+    {
+      "id": "single-prefix",
+      "description": "SUBSCRIBE_NAMESPACE with single-element prefix",
+      "hex": "11000e01010a636f6e666572656e636500",
+      "decoded": {
+        "request_id": "1",
+        "namespace_prefix": [
+          "conference"
+        ],
+        "parameters": []
+      }
+    },
+    {
+      "id": "multi-prefix",
+      "description": "SUBSCRIBE_NAMESPACE with multi-element prefix",
+      "hex": "11000f0302046c6976650673706f72747300",
+      "decoded": {
+        "request_id": "3",
+        "namespace_prefix": [
+          "live",
+          "sports"
+        ],
+        "parameters": []
+      }
+    },
+    {
+      "id": "with-auth-token",
+      "description": "SUBSCRIBE_NAMESPACE with AUTHORIZATION_TOKEN parameter (USE_VALUE, token_type=1)",
+      "hex": "11001601010a636f6e666572656e6365010306030170617373",
+      "decoded": {
+        "request_id": "1",
+        "namespace_prefix": [
+          "conference"
+        ],
+        "parameters": [
+          {
+            "name": "authorization_token",
+            "type": "0x3",
+            "value": {
+              "alias_type": "3",
+              "token_type": "1",
+              "token_value": "70617373"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated SUBSCRIBE_NAMESPACE — missing namespace_prefix",
+      "hex": "11000e01010a",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading namespace_prefix"
+    },
+    {
+      "id": "with-two-auth-tokens",
+      "description": "SUBSCRIBE_NAMESPACE carrying AUTHORIZATION_TOKEN twice, with different Token Values. The parameter's own definition is the carve-out: \"The AUTHORIZATION TOKEN parameter MAY be repeated within a message as long as the combination of Token Type and Token Value are unique after resolving any aliases.\" The second instance is written as the Parameter Type again, since this draft writes types absolutely rather than as deltas. Identical to the with-auth-token vector with the count raised and a second token appended, so the only new bytes are the repeat itself.",
+      "hex": "11001e01010a636f6e666572656e6365020306030170617373030603012d616c74",
+      "decoded": {
+        "request_id": "1",
+        "namespace_prefix": [
+          "conference"
+        ],
+        "parameters": [
+          {
+            "name": "authorization_token",
+            "type": "0x3",
+            "value": {
+              "alias_type": "3",
+              "token_type": "1",
+              "token_value": "70617373"
+            }
+          },
+          {
+            "name": "authorization_token",
+            "type": "0x3",
+            "value": {
+              "alias_type": "3",
+              "token_type": "1",
+              "token_value": "2d616c74"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

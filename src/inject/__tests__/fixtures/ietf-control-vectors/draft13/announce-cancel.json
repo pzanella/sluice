@@ -1,0 +1,51 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "announce_cancel",
+  "message_type_id": "0x0c",
+  "spec_section": "8.27",
+  "vectors": [
+    {
+      "id": "basic",
+      "description": "ANNOUNCE_CANCEL with error code and reason",
+      "hex": "0c001101046c697665000963616e63656c6c6564",
+      "decoded": {
+        "track_namespace": [
+          "live"
+        ],
+        "error_code": "0",
+        "reason_phrase": "cancelled"
+      }
+    },
+    {
+      "id": "unauthorized",
+      "description": "ANNOUNCE_CANCEL with Unauthorized (0x1)",
+      "hex": "0c001601046c697665010e6e6f7420617574686f72697a6564",
+      "decoded": {
+        "track_namespace": [
+          "live"
+        ],
+        "error_code": "1",
+        "reason_phrase": "not authorized"
+      }
+    },
+    {
+      "id": "uninterested",
+      "description": "ANNOUNCE_CANCEL with Uninterested (0x4)",
+      "hex": "0c001601046c697665040e6e6f7420696e7465726573746564",
+      "decoded": {
+        "track_namespace": [
+          "live"
+        ],
+        "error_code": "4",
+        "reason_phrase": "not interested"
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated ANNOUNCE_CANCEL — missing error_code",
+      "hex": "0c000601046c697665",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading error_code"
+    }
+  ]
+}

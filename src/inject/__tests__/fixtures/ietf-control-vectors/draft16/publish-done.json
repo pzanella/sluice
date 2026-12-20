@@ -1,0 +1,114 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "publish_done",
+  "message_type_id": "0x0b",
+  "spec_section": "9.15",
+  "vectors": [
+    {
+      "id": "internal-error",
+      "description": "PUBLISH_DONE with INTERNAL_ERROR (0x0), stream_count=0, empty reason",
+      "hex": "0b000401000000",
+      "decoded": {
+        "request_id": "1",
+        "status_code": "0",
+        "stream_count": "0",
+        "reason_phrase": ""
+      }
+    },
+    {
+      "id": "track-ended",
+      "description": "PUBLISH_DONE with TRACK_ENDED (0x2), stream_count=5",
+      "hex": "0b000401020500",
+      "decoded": {
+        "request_id": "1",
+        "status_code": "2",
+        "stream_count": "5",
+        "reason_phrase": ""
+      }
+    },
+    {
+      "id": "with-reason",
+      "description": "PUBLISH_DONE with UNAUTHORIZED (0x1) and reason phrase",
+      "hex": "0b00100101000c756e617574686f72697a6564",
+      "decoded": {
+        "request_id": "1",
+        "status_code": "1",
+        "stream_count": "0",
+        "reason_phrase": "unauthorized"
+      }
+    },
+    {
+      "id": "subscription-ended",
+      "description": "PUBLISH_DONE with SUBSCRIPTION_ENDED (0x3), stream_count=3",
+      "hex": "0b000401030300",
+      "decoded": {
+        "request_id": "1",
+        "status_code": "3",
+        "stream_count": "3",
+        "reason_phrase": ""
+      }
+    },
+    {
+      "id": "going-away",
+      "description": "PUBLISH_DONE with GOING_AWAY (0x4), stream_count=0",
+      "hex": "0b000401040000",
+      "decoded": {
+        "request_id": "1",
+        "status_code": "4",
+        "stream_count": "0",
+        "reason_phrase": ""
+      }
+    },
+    {
+      "id": "expired",
+      "description": "PUBLISH_DONE with EXPIRED (0x5), stream_count=2",
+      "hex": "0b000401050200",
+      "decoded": {
+        "request_id": "1",
+        "status_code": "5",
+        "stream_count": "2",
+        "reason_phrase": ""
+      }
+    },
+    {
+      "id": "too-far-behind",
+      "description": "PUBLISH_DONE with TOO_FAR_BEHIND (0x6), stream_count=0",
+      "hex": "0b000401060000",
+      "decoded": {
+        "request_id": "1",
+        "status_code": "6",
+        "stream_count": "0",
+        "reason_phrase": ""
+      }
+    },
+    {
+      "id": "update-failed",
+      "description": "PUBLISH_DONE with UPDATE_FAILED (0x8), stream_count=0",
+      "hex": "0b000401080000",
+      "decoded": {
+        "request_id": "1",
+        "status_code": "8",
+        "stream_count": "0",
+        "reason_phrase": ""
+      }
+    },
+    {
+      "id": "malformed-track",
+      "description": "PUBLISH_DONE with MALFORMED_TRACK (0x12), stream_count=0",
+      "hex": "0b000401120000",
+      "decoded": {
+        "request_id": "1",
+        "status_code": "18",
+        "stream_count": "0",
+        "reason_phrase": ""
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated PUBLISH_DONE — missing status_code",
+      "hex": "0b000401",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading status_code"
+    }
+  ]
+}

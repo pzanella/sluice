@@ -329,7 +329,7 @@ export function moqtraceToMessages(trace: Moqtrace, documentId: string, name: st
         if (request !== null) byRequest.set(request, track);
         if (sid !== null) byStream.set(sid, track);
       } else if (type === 0x1d && track !== null && alias !== null && num(event.d ?? null) === 1) {
-        // A PUBLISH that the server sent names its alias, as in the page (drafts 18 to 23).
+        // A PUBLISH that the server sent names its alias, as in the page (drafts 12 to 23).
         names.set(alias, track);
       } else if (type === 0x16 && track !== null && request !== null) {
         fetchNames.set(request, track);

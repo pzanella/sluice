@@ -83,7 +83,7 @@ interface Session {
   datagrams: ObjectFramer | null;
   /** Feeds a stream that the app opened: what it wrote first, then what came back. */
   control: (streamId: number, sent: Uint8Array | null, received: Uint8Array | null) => void;
-  /** The server opens request streams too: IETF drafts 18 and later. */
+  /** The server opens request streams too: IETF drafts 17 and later. */
   remoteRequests?: boolean;
 }
 
@@ -131,7 +131,7 @@ function sessionOf(trace: TraceFile, emit: (event: Record<string, Value>) => voi
   }
   return {
     protocol: `moq-transport-${draft}`,
-    remoteRequests: draft >= 18,
+    remoteRequests: draft >= 17,
     framer: () => createUniFramer(draft, (id) => requests.fetchOf(id)),
     datagrams: createDatagramFramer(draft),
     control: (streamId, sent, received) => {
@@ -183,7 +183,7 @@ export function traceToMoqtrace(trace: TraceFile): Uint8Array<ArrayBuffer> | nul
       emit({ e: EVENT.streamOpen, sid: id, d: RECEIVED, st: DATAGRAM, ta: info.trackAlias, g: info.group });
       objects(id, units);
     } else if (event.kind === 'bidi' && sid !== null) {
-      // A stream that the server opened (drafts 18 to 23) keeps only what the server sent.
+      // A stream that the server opened (drafts 17 to 23) keeps only what the server sent.
       if (event.origin !== 'local' && !session.remoteRequests) continue;
       const sent = event.origin === 'local' && !opened.has(sid) && event.sent ? base64ToBytes(event.sent) : null;
       opened.add(sid);

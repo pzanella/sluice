@@ -1,0 +1,164 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "setup",
+  "message_type_id": "0x2f00",
+  "spec_section": "9.4",
+  "vectors": [
+    {
+      "id": "minimal",
+      "description": "minimal SETUP with no options",
+      "hex": "af000000",
+      "decoded": {
+        "options": []
+      }
+    },
+    {
+      "id": "path-option",
+      "description": "SETUP with PATH option",
+      "hex": "af00000601042f6d6f71",
+      "decoded": {
+        "options": [
+          {
+            "name": "path",
+            "type": "0x1",
+            "value": "/moq"
+          }
+        ]
+      }
+    },
+    {
+      "id": "max-auth-token-cache",
+      "description": "SETUP with MAX_AUTH_TOKEN_CACHE_SIZE option set to 1024",
+      "hex": "af000003048400",
+      "decoded": {
+        "options": [
+          {
+            "name": "max_auth_token_cache_size",
+            "type": "0x4",
+            "value": "1024"
+          }
+        ]
+      }
+    },
+    {
+      "id": "path-and-implementation",
+      "description": "SETUP with PATH and MOQT_IMPLEMENTATION options",
+      "hex": "af00000f01042f6d6f710607746573742d7631",
+      "decoded": {
+        "options": [
+          {
+            "name": "path",
+            "type": "0x1",
+            "value": "/moq"
+          },
+          {
+            "name": "moqt_implementation",
+            "type": "0x7",
+            "value": "test-v1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-authority",
+      "description": "SETUP with AUTHORITY option (example.com:443)",
+      "hex": "af000011050f6578616d706c652e636f6d3a343433",
+      "decoded": {
+        "options": [
+          {
+            "name": "authority",
+            "type": "0x5",
+            "value": "example.com:443"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-auth-token-register",
+      "description": "SETUP with AUTHORIZATION_TOKEN option (REGISTER alias=0, type=1, value='setup-bearer')",
+      "hex": "af000011030f01000173657475702d626561726572",
+      "decoded": {
+        "options": [
+          {
+            "name": "authorization_token",
+            "type": "0x3",
+            "value": {
+              "alias_type": "1",
+              "token_alias": "0",
+              "token_type": "1",
+              "token_value": "73657475702d626561726572"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-auth-token-delete",
+      "description": "SETUP with AUTHORIZATION_TOKEN option (DELETE alias=0)",
+      "hex": "af00000403020000",
+      "decoded": {
+        "options": [
+          {
+            "name": "authorization_token",
+            "type": "0x3",
+            "value": {
+              "alias_type": "0",
+              "token_alias": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-path-auth-authority",
+      "description": "SETUP with PATH, AUTHORIZATION_TOKEN (REGISTER), and AUTHORITY options",
+      "hex": "af00002601042f6d6f71020b0100016d792d746f6b656e021172656c61792e6578616d706c652e636f6d",
+      "decoded": {
+        "options": [
+          {
+            "name": "path",
+            "type": "0x1",
+            "value": "/moq"
+          },
+          {
+            "name": "authorization_token",
+            "type": "0x3",
+            "value": {
+              "alias_type": "1",
+              "token_alias": "0",
+              "token_type": "1",
+              "token_value": "6d792d746f6b656e"
+            }
+          },
+          {
+            "name": "authority",
+            "type": "0x5",
+            "value": "relay.example.com"
+          }
+        ]
+      }
+    },
+    {
+      "id": "non-canonical-path-length",
+      "description": "non-canonical SETUP — PATH option string length (4) is encoded as a 2-byte varint (8004) instead of the canonical 1-byte form (04); decoders MUST accept",
+      "hex": "af0000070180042f6d6f71",
+      "canonical": false,
+      "decoded": {
+        "options": [
+          {
+            "name": "path",
+            "type": "0x1",
+            "value": "/moq"
+          }
+        ]
+      }
+    },
+    {
+      "id": "truncated-payload",
+      "description": "truncated SETUP — payload shorter than declared length",
+      "hex": "af00000501",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading setup options"
+    }
+  ]
+}

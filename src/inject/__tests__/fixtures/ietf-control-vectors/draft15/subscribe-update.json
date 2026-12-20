@@ -1,0 +1,61 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "subscribe_update",
+  "message_type_id": "0x02",
+  "spec_section": "9.11",
+  "vectors": [
+    {
+      "id": "minimal",
+      "description": "minimal SUBSCRIBE_UPDATE with no parameters",
+      "hex": "020003020000",
+      "decoded": {
+        "request_id": "2",
+        "subscription_request_id": "0",
+        "parameters": []
+      }
+    },
+    {
+      "id": "with-filter-param",
+      "description": "SUBSCRIBE_UPDATE with SUBSCRIPTION_FILTER parameter (AbsoluteStart, group=5, object=0)",
+      "hex": "0200080103012103030500",
+      "decoded": {
+        "request_id": "1",
+        "subscription_request_id": "3",
+        "parameters": [
+          {
+            "name": "subscription_filter",
+            "type": "0x21",
+            "value": {
+              "filter_type": "3",
+              "start_group": "5",
+              "start_object": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-new-group-request",
+      "description": "SUBSCRIBE_UPDATE with NEW_GROUP_REQUEST parameter set to 5",
+      "hex": "0200050200013205",
+      "decoded": {
+        "request_id": "2",
+        "subscription_request_id": "0",
+        "parameters": [
+          {
+            "name": "new_group_request",
+            "type": "0x32",
+            "value": "5"
+          }
+        ]
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated SUBSCRIBE_UPDATE — missing subscription_request_id",
+      "hex": "02000302",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading subscription_request_id"
+    }
+  ]
+}

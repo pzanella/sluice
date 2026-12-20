@@ -585,6 +585,33 @@ test.describe('inject', () => {
     }
   });
 
+  test('a live IETF draft 14 session: a PUBLISH_NAMESPACE and its echo both show their fields', async ({ page, worker, extensionId }) => {
+    await openDemo(page);
+    const panel = await openPanel(page, worker, extensionId);
+    await connectEcho(page, panel, 14);
+    await page.evaluate(async () => {
+      const transport = (window as unknown as { __keep: WebTransport }).__keep;
+      // PUBLISH_NAMESPACE: request 1, namespace (live), no parameters. Drafts 11 to 14 have a 16-bit length.
+      const body = [1, 1, 4, ...new TextEncoder().encode('live'), 0];
+      const { readable, writable } = await transport.createBidirectionalStream();
+      const writer = writable.getWriter();
+      await writer.write(Uint8Array.from([0x06, 0, body.length, ...body]));
+      await writer.close();
+      await new Response(readable).arrayBuffer();
+    });
+    await panel.getByLabel('Filter payload text').fill('publish_namespace');
+    const rows = panel.getByRole('listbox', { name: 'Messages' }).getByRole('option');
+    // What the app sent, and what the server sent back.
+    await expect(rows).toHaveCount(2, { timeout: 10_000 });
+    for (const row of await rows.all()) {
+      await row.click();
+      const tree = panel.locator('.json-tree');
+      await expect(tree).toContainText('name: "PUBLISH_NAMESPACE"');
+      await expect(tree).toContainText('request_id: 1');
+      await expect(tree).toContainText('"live"');
+    }
+  });
+
   test('a live moq-lite session: the SUBSCRIBE of each track is on its row', async ({ page, worker, extensionId }) => {
     await openDemo(page);
     const panel = await openPanel(page, worker, extensionId);

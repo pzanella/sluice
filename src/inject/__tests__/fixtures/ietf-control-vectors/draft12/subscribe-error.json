@@ -1,0 +1,75 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "subscribe_error",
+  "message_type_id": "0x05",
+  "spec_section": "8.9",
+  "vectors": [
+    {
+      "id": "internal-error",
+      "description": "SUBSCRIBE_ERROR with Internal Error (0x0)",
+      "hex": "05001102000e696e7465726e616c206572726f72",
+      "decoded": {
+        "request_id": "2",
+        "error_code": "0",
+        "reason_phrase": "internal error"
+      }
+    },
+    {
+      "id": "unauthorized",
+      "description": "SUBSCRIBE_ERROR with Unauthorized (0x1)",
+      "hex": "05001102010e6e6f7420617574686f72697a6564",
+      "decoded": {
+        "request_id": "2",
+        "error_code": "1",
+        "reason_phrase": "not authorized"
+      }
+    },
+    {
+      "id": "timeout",
+      "description": "SUBSCRIBE_ERROR with Timeout (0x2)",
+      "hex": "050014020211726571756573742074696d6564206f7574",
+      "decoded": {
+        "request_id": "2",
+        "error_code": "2",
+        "reason_phrase": "request timed out"
+      }
+    },
+    {
+      "id": "track-does-not-exist",
+      "description": "SUBSCRIBE_ERROR with Track Does Not Exist (0x4)",
+      "hex": "05001202040f747261636b206e6f7420666f756e64",
+      "decoded": {
+        "request_id": "2",
+        "error_code": "4",
+        "reason_phrase": "track not found"
+      }
+    },
+    {
+      "id": "invalid-range",
+      "description": "SUBSCRIBE_ERROR with Invalid Range (0x5)",
+      "hex": "05001002050d696e76616c69642072616e6765",
+      "decoded": {
+        "request_id": "2",
+        "error_code": "5",
+        "reason_phrase": "invalid range"
+      }
+    },
+    {
+      "id": "not-supported",
+      "description": "SUBSCRIBE_ERROR with Not Supported (0x3)",
+      "hex": "05001002030d6e6f7420737570706f72746564",
+      "decoded": {
+        "request_id": "2",
+        "error_code": "3",
+        "reason_phrase": "not supported"
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated SUBSCRIBE_ERROR — missing reason_phrase",
+      "hex": "0500020200",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading reason_phrase"
+    }
+  ]
+}

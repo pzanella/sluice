@@ -1,0 +1,23 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "fetch_cancel",
+  "message_type_id": "0x17",
+  "spec_section": "8.15",
+  "vectors": [
+    {
+      "id": "basic",
+      "description": "FETCH_CANCEL with subscribe_id 2",
+      "hex": "170102",
+      "decoded": {
+        "subscribe_id": "2"
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated FETCH_CANCEL — missing subscribe_id",
+      "hex": "1700",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading subscribe_id"
+    }
+  ]
+}

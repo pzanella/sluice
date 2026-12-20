@@ -1,0 +1,96 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "subscribe_done",
+  "message_type_id": "0x0b",
+  "spec_section": "6.19",
+  "vectors": [
+    {
+      "id": "unsubscribed",
+      "description": "SUBSCRIBE_DONE with Unsubscribed (0x0)",
+      "hex": "0b06020000010a05",
+      "decoded": {
+        "subscribe_id": "2",
+        "status_code": "0",
+        "reason_phrase": "",
+        "content_exists": "1",
+        "final_group": "10",
+        "final_object": "5"
+      }
+    },
+    {
+      "id": "internal-error",
+      "description": "SUBSCRIBE_DONE with Internal Error (0x1)",
+      "hex": "0b14020110696e7465726e616c206661696c75726500",
+      "decoded": {
+        "subscribe_id": "2",
+        "status_code": "1",
+        "reason_phrase": "internal failure",
+        "content_exists": "0"
+      }
+    },
+    {
+      "id": "unauthorized",
+      "description": "SUBSCRIBE_DONE with Unauthorized (0x2)",
+      "hex": "0b1202020e6e6f7420617574686f72697a656400",
+      "decoded": {
+        "subscribe_id": "2",
+        "status_code": "2",
+        "reason_phrase": "not authorized",
+        "content_exists": "0"
+      }
+    },
+    {
+      "id": "track-ended",
+      "description": "SUBSCRIBE_DONE with Track Ended (0x3)",
+      "hex": "0b1502030f747261636b2068617320656e646564010a05",
+      "decoded": {
+        "subscribe_id": "2",
+        "status_code": "3",
+        "reason_phrase": "track has ended",
+        "content_exists": "1",
+        "final_group": "10",
+        "final_object": "5"
+      }
+    },
+    {
+      "id": "subscription-ended",
+      "description": "SUBSCRIBE_DONE with Subscription Ended (0x4)",
+      "hex": "0b16020412737562736372697074696f6e20656e64656400",
+      "decoded": {
+        "subscribe_id": "2",
+        "status_code": "4",
+        "reason_phrase": "subscription ended",
+        "content_exists": "0"
+      }
+    },
+    {
+      "id": "going-away",
+      "description": "SUBSCRIBE_DONE with Going Away (0x5)",
+      "hex": "0b1502051173657276657220676f696e67206177617900",
+      "decoded": {
+        "subscribe_id": "2",
+        "status_code": "5",
+        "reason_phrase": "server going away",
+        "content_exists": "0"
+      }
+    },
+    {
+      "id": "expired",
+      "description": "SUBSCRIBE_DONE with Expired (0x6)",
+      "hex": "0b18020614737562736372697074696f6e206578706972656400",
+      "decoded": {
+        "subscribe_id": "2",
+        "status_code": "6",
+        "reason_phrase": "subscription expired",
+        "content_exists": "0"
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated SUBSCRIBE_DONE — missing status_code",
+      "hex": "0b0102",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading status_code"
+    }
+  ]
+}

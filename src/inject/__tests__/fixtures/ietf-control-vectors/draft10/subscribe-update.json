@@ -1,0 +1,60 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "subscribe_update",
+  "message_type_id": "0x02",
+  "spec_section": "8.9",
+  "vectors": [
+    {
+      "id": "basic",
+      "description": "SUBSCRIBE_UPDATE changing range and priority",
+      "hex": "0206020a0314ff00",
+      "decoded": {
+        "subscribe_id": "2",
+        "start_group": "10",
+        "start_object": "3",
+        "end_group": "20",
+        "subscriber_priority": "255",
+        "parameters": []
+      }
+    },
+    {
+      "id": "open-ended",
+      "description": "SUBSCRIBE_UPDATE with open-ended range",
+      "hex": "0206040500008000",
+      "decoded": {
+        "subscribe_id": "4",
+        "start_group": "5",
+        "start_object": "0",
+        "end_group": "0",
+        "subscriber_priority": "128",
+        "parameters": []
+      }
+    },
+    {
+      "id": "with-delivery-timeout",
+      "description": "SUBSCRIBE_UPDATE with DELIVERY_TIMEOUT parameter (5000ms)",
+      "hex": "020a020a0314ff0103025388",
+      "decoded": {
+        "subscribe_id": "2",
+        "start_group": "10",
+        "start_object": "3",
+        "end_group": "20",
+        "subscriber_priority": "255",
+        "parameters": [
+          {
+            "name": "delivery_timeout",
+            "type": "0x3",
+            "value": "5000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated SUBSCRIBE_UPDATE — missing end_group",
+      "hex": "0203020a03",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading end_group"
+    }
+  ]
+}

@@ -105,7 +105,7 @@ describe('IETF control messages, drafts 18 to 23', () => {
     expect([18, 19].map((draft) => controlName(draft, 0x1e))).toEqual(['PUBLISH_OK', undefined]);
     expect([19, 20].map((draft) => controlName(draft, 0x22))).toEqual([undefined, 'PUBLISH_STATE_NOTIFY']);
     expect([22, 23].map((draft) => controlName(draft, 0x18))).toEqual(['FETCH_OK', undefined]);
-    expect(controlName(17, 0x1d)).toBeUndefined();
+    expect([11, 12].map((draft) => controlName(draft, 0x1d))).toEqual([undefined, 'PUBLISH']);
     expect(controlName(18, 0x20)).toBeUndefined();
   });
 

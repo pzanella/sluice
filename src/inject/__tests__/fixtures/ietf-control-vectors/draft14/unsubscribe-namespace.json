@@ -1,0 +1,36 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "unsubscribe_namespace",
+  "message_type_id": "0x14",
+  "spec_section": "9.31",
+  "vectors": [
+    {
+      "id": "basic",
+      "description": "UNSUBSCRIBE_NAMESPACE with single-element prefix",
+      "hex": "14000601046c697665",
+      "decoded": {
+        "track_namespace_prefix": [
+          "live"
+        ]
+      }
+    },
+    {
+      "id": "multi-prefix",
+      "description": "UNSUBSCRIBE_NAMESPACE with multi-element prefix",
+      "hex": "140013020a636f6e666572656e636506726f6f6d3432",
+      "decoded": {
+        "track_namespace_prefix": [
+          "conference",
+          "room42"
+        ]
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated UNSUBSCRIBE_NAMESPACE — missing namespace_prefix element",
+      "hex": "14000401046c69",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading track_namespace_prefix"
+    }
+  ]
+}

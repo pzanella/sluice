@@ -1,0 +1,51 @@
+{
+  "$schema": "../../../../schema/codec-vector.schema.json",
+  "message_type": "server_setup",
+  "message_type_id": "0x21",
+  "spec_section": "9.3",
+  "vectors": [
+    {
+      "id": "minimal",
+      "description": "minimal SERVER_SETUP with no parameters (version negotiation via ALPN)",
+      "hex": "21000100",
+      "decoded": {
+        "parameters": []
+      }
+    },
+    {
+      "id": "max-request-id-param",
+      "description": "SERVER_SETUP with MAX_REQUEST_ID parameter set to 100",
+      "hex": "21000401024064",
+      "decoded": {
+        "parameters": [
+          {
+            "name": "max_request_id",
+            "type": "0x2",
+            "value": "100"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-implementation-param",
+      "description": "SERVER_SETUP with MOQT_IMPLEMENTATION parameter",
+      "hex": "21000d01070a6c69626d6f712f302e35",
+      "decoded": {
+        "parameters": [
+          {
+            "name": "moqt_implementation",
+            "type": "0x7",
+            "value": "libmoq/0.5"
+          }
+        ]
+      }
+    },
+    {
+      "id": "truncated",
+      "description": "truncated SERVER_SETUP — payload shorter than declared length",
+      "hex": "21000201",
+      "error": "incomplete",
+      "error_detail": "unexpected end of input while reading setup parameters"
+    }
+  ]
+}
