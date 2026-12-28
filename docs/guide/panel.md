@@ -74,7 +74,10 @@ a count. A message that Sluice cannot name shows its type, such as `0x05`. The f
 - IETF MoQT, drafts 7 to 23: the messages on the streams that the app opened, sent and received, and from draft 17 also on
   the streams that the server opened. Sluice reads the name and the fields of every control message, such as SUBSCRIBE,
   SUBSCRIBE_ERROR, ANNOUNCE, PUBLISH, MAX_REQUEST_ID and GOAWAY, with the names of each draft. Parameters are not read.
-- moq-lite 3 to 6: the SUBSCRIBE or TRACK that the app writes first on a stream, with its broadcast and track.
+- moq-lite 3 to 6: the SUBSCRIBE or TRACK that the app writes first on a stream, with its broadcast and track, and on a
+  SUBSCRIBE stream also SUBSCRIBE_UPDATE (its name only) and the answers of the server, such as SUBSCRIBE_OK.
+
+The [Monitor](monitor.md#subscriptions) puts these messages together, with one row for each subscription.
 
 Fields that are too long come with their name only. A message that a rule drops never reaches the server, so it has no
 badge.

@@ -1562,35 +1562,59 @@ textarea {
   color: var(--drop);
 }
 
-.monitor-table {
+.monitor-table,
+.subscriptions-table {
   overflow-x: auto;
   margin-top: 8px;
 }
 
-.monitor-table table {
+.monitor-table table,
+.subscriptions-table table {
   width: 100%;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
 
 .monitor-table th,
-.monitor-table td {
+.subscriptions-table th,
+.monitor-table td,
+.subscriptions-table td {
   padding: 4px 8px;
   border-bottom: 1px solid var(--border);
   text-align: right;
   white-space: nowrap;
 }
 
-.monitor-table thead th {
+.monitor-table thead th,
+.subscriptions-table thead th {
   color: var(--fg-muted);
   font-weight: 600;
 }
 
 .monitor-table th[scope='row'],
+.subscriptions-table th[scope='row'],
 .monitor-table td:nth-child(2),
+.subscriptions-table td:nth-child(2),
 .monitor-table thead th:first-child,
-.monitor-table thead th:nth-child(2) {
+.subscriptions-table thead th:first-child,
+.monitor-table thead th:nth-child(2),
+.subscriptions-table thead th:nth-child(2) {
   text-align: left;
+}
+
+.subscriptions-table .chip {
+  margin-left: 6px;
+}
+
+.subscriptions-table .details,
+.subscriptions-table thead th:last-child {
+  text-align: left;
+}
+
+.subscriptions-table .details {
+  min-width: 160px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .chart .line {

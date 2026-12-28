@@ -82,6 +82,8 @@ export interface RuntimeEvents {
   moqCatalog(session: SessionInfo, broadcast: string, json: string): void;
   /** IETF MoQT: a track alias got its name, maybe after its first objects. */
   moqTrackName(session: SessionInfo, alias: number, name: string): void;
+  /** One side of a request stream of a MoQ session ended. Only while a panel is open. */
+  streamEnd(session: SessionInfo, streamId: number, by: 'app' | 'server', how: 'fin' | 'reset', code: number | null): void;
   /** A rule or the panel stalled, closed or reset something. `streamId` for a reset. */
   connectionAction(session: SessionInfo, action: ConnectionAction, streamId: number | null): void;
 }
@@ -236,6 +238,15 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
     }
   };
 
+  /** Tells the panel that a request stream ended, where the end of a stream is the end of its request (moq-lite, IETF from draft 17). */
+  const streamEnded = (meta: { kind: ChunkContext['kind']; sessionId: number; streamId: number | null }, by: 'app' | 'server', how: 'fin' | 'reset', code: number | null = null): void => {
+    if (!objectView || meta.kind !== 'bidi') return;
+    const { streamId } = meta;
+    const session = sessions.get(meta.sessionId);
+    if (streamId === null || !session || !(session.lite || (session.ietf && (session.moqt?.draft ?? 0) >= 17))) return;
+    emit((events) => events.streamEnd?.(session, streamId, by, how, code));
+  };
+
   const foundMoqt = (session: Session, version: MoqtVersion): void => {
     session.moqt = version;
     if (version.lite !== undefined && LITE_VERSIONS.has(version.lite)) {
@@ -275,9 +286,15 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
         if (action.type === 'close-session') closeSession(session, action.closeCode, action.reason);
         else if (action.type === 'reset-stream' && ctx.streamId !== null) emit((events) => events.connectionAction?.(session, action, ctx.streamId));
       },
+      onBroken: (by, error) => {
+        if (by === 'app') return streamEnded(meta, 'app', 'reset');
+        // A closed session breaks its streams too, and the panel knows that from the session.
+        const { source, streamErrorCode } = (error ?? {}) as { source?: unknown; streamErrorCode?: unknown };
+        if (source === 'stream') streamEnded(meta, 'server', 'reset', typeof streamErrorCode === 'number' ? streamErrorCode : null);
+      },
       onRaw: (data, fin) => {
+        if (fin) streamEnded(meta, 'server', 'fin');
         const session = sessions.get(meta.sessionId);
-        if (session?.lite && data && meta.kind === 'bidi' && meta.streamId !== null) session.lite.received(meta.streamId, data);
         if (session && data && session.readSetup && meta.streamId === session.firstLocalStream) {
           const parsed = session.readSetup(data);
           if (parsed !== 'more') session.readSetup = null;
@@ -285,10 +302,12 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
         }
         let control: MoqControl[] | undefined;
         const ietf = session?.ietf;
+        const lite = session?.lite;
         const streamId = meta.streamId;
         // From draft 17 the server opens request streams too, for example to send a PUBLISH.
         const read = meta.origin === 'local' || (session?.moqt?.draft ?? 0) >= 17;
         if (session && ietf && data && meta.kind === 'bidi' && read && streamId !== null) control = readControls(session, () => ietf.received(streamId, data));
+        if (session && lite && data && meta.kind === 'bidi' && meta.origin === 'local' && streamId !== null) control = readControls(session, () => lite.received(streamId, data));
         if (session) {
           // On its first bytes, a uni stream of a MoQ session says if it is media (ADR-35).
           let media = false;
@@ -378,10 +397,12 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
         const streamId = meta.streamId;
         if (!session || meta.kind !== 'bidi' || streamId === null) return undefined;
         return readControls(session, () => {
-          session.lite?.sent(streamId, data);
+          // On a stream that the server opened, the app writes answers, not requests.
+          if (meta.origin === 'local') session.lite?.sent(streamId, data);
           session.ietf?.sent(streamId, data);
         });
       },
+      onEnd: (how) => streamEnded(meta, 'app', how),
       onSent: (data) => {
         if (meta.kind !== 'bidi' || meta.streamId === null) return;
         if (meta.origin === 'local') recorder.sent(meta.sessionId, meta.streamId, data);

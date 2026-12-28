@@ -54,6 +54,16 @@ interface StreamOpen {
   at: number;
 }
 
+/** One side of a request stream of a MoQ session ended. `reset`: an abort, a cancel or an error, not a normal end. */
+export interface StreamEnd {
+  streamId: number;
+  by: 'app' | 'server';
+  how: 'fin' | 'reset';
+  /** The code of a reset by the server, when the browser gives it. */
+  code: number | null;
+  at: number;
+}
+
 /** A MoQ control message that ended in a chunk, with the fields that Sluice reads of it. */
 export interface MoqControl {
   type: number;
@@ -254,6 +264,7 @@ export type RuntimeReport =
   /** `draft` null: the final version. */
   | Envelope<'moq-catalog', { sessionId: number; broadcast: string; json: string }>
   | Envelope<'moq-track-name', { sessionId: number; alias: number; name: string }>
+  | Envelope<'stream-end', StreamEnd & { sessionId: number }>
   /** A rule or the panel stalled, closed or reset something (ADR-41). */
   | Envelope<'connection-event', { sessionId: number; action: ConnectionAction; streamId: number | null; at: number }>
   | Envelope<'moqt-version', { sessionId: number; draft: number | null; source: 'protocol' | 'setup'; lite?: number }>;
@@ -773,6 +784,19 @@ function runtimeReport(check: Check, value: unknown, path: string): RuntimeRepor
       return sessionId === undefined || action === undefined || streamId === undefined || time === undefined
         ? undefined
         : { v, type: head.type, id, payload: { sessionId, action, streamId, at: time } };
+    }
+    case 'stream-end': {
+      const raw = check.object(head.payload, at, ['sessionId', 'streamId', 'by', 'how', 'code', 'at']);
+      if (!raw) return undefined;
+      const sessionId = check.integer(raw.sessionId, `${at}.sessionId`);
+      const streamId = check.integer(raw.streamId, `${at}.streamId`);
+      const by = check.oneOf(raw.by, `${at}.by`, ['app', 'server'] as const);
+      const how = check.oneOf(raw.how, `${at}.how`, ['fin', 'reset'] as const);
+      const code = raw.code === null ? null : check.integer(raw.code, `${at}.code`);
+      const time = check.number(raw.at, `${at}.at`, MAX_TIME);
+      return sessionId === undefined || streamId === undefined || by === undefined || how === undefined || code === undefined || time === undefined
+        ? undefined
+        : { v, type: head.type, id, payload: { sessionId, streamId, by, how, code, at: time } };
     }
     case 'moq-catalog': {
       const raw = check.object(head.payload, at, ['sessionId', 'broadcast', 'json']);

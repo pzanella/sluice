@@ -321,6 +321,9 @@ export function createChannel(nonce: string, env: ChannelEnv, inWorker = false):
       moqTrackName(session, alias, name) {
         if (capture) send('moq-track-name', { sessionId: session.id, alias, name: name.slice(0, PROTOCOL_LIMITS.url) });
       },
+      streamEnd(session, streamId, by, how, code) {
+        if (capture) send('stream-end', { sessionId: session.id, streamId, by, how, code, at: env.now() });
+      },
       connectionAction(session, action, streamId) {
         const safe = action.type === 'close-session' ? { ...action, reason: action.reason.slice(0, PROTOCOL_LIMITS.closeReason) } : action;
         send('connection-event', { sessionId: session.id, action: safe, streamId, at: env.now() });

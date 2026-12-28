@@ -221,3 +221,9 @@ each one marked for its side, and a side with no part for a Play stops what it h
 chunk and sends them with its row, not as rows of their own, so the list does not show the same bytes twice. A message is on
 the chunk where it ends; what the app sends is read after the rules, so a dropped message has no badge. Fields are shortened
 in the page and checked again by the panel with the same limits, and they are read only while a panel is open.
+
+**ADR-65 — The life of a subscription is put together in the panel.** The panel already gets the control messages on their rows
+(ADR-64), so it builds the rows itself: by request ID up to draft 16, by stream for moq-lite and from draft 17. There the end of a
+stream can be the only sign of a refusal or a cancel, so the page also tells which side ended a request stream, and how, while a
+panel is open. Ends arrive before the batch with their messages, so each row keeps facts with their times and the state comes
+from them. On IETF drafts a normal end of the side of the app is not an end: it only means no more updates.

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { formatTime, hostAndPath, visible } from './format';
 import { average, avOffsetMs, MONITOR_SECONDS, monitorReport, series, trackChecks, trackHealth, type MonitorEvent, type MonitorThresholds, type MonitorTrack, type TrackHealth } from './monitor';
 import type { SessionRow } from './store';
+import { answerMs, subscriptionDetail, subscriptionState, type SubscriptionState } from './subscriptions';
 import { htmlReport } from './html-report';
 import { EarlierList, isActive, sessionKind, type EarlierItem } from './earlier';
 import { playbackHealth, playbackSeries, type PlaybackHealth, type PlaybackState } from './playback';
@@ -80,6 +81,63 @@ function EventList({ events }: { events: MonitorEvent[] }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+const SUBSCRIPTION_TEXT: Record<SubscriptionState, string> = { waiting: 'Waiting', accepted: 'Accepted', refused: 'Refused', done: 'Done' };
+/** The style of each state, from the states of a track. */
+const SUBSCRIPTION_STYLE: Record<SubscriptionState, string> = { waiting: 'warn', accepted: 'ok', refused: 'stalled', done: '' };
+const MAX_SUBSCRIPTIONS_SHOWN = 100;
+
+/** One row for each subscription, newest first (ADR-65). */
+function Subscriptions({ session }: { session: SessionRow }) {
+  const rows = Array.from(session.subscriptions.rows.values()).reverse();
+  if (rows.length === 0) return null;
+  const open = session.closed === null;
+  return (
+    <>
+      <h3>Subscriptions</h3>
+      <div class="subscriptions-table">
+        <table aria-label="Subscriptions">
+          <thead>
+            <tr>
+              <th scope="col">Track</th>
+              <th scope="col">State</th>
+              <th scope="col">Asked at</th>
+              <th scope="col">Answer after</th>
+              <th scope="col">Updates</th>
+              <th scope="col">Ended at</th>
+              <th scope="col">Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.slice(0, MAX_SUBSCRIPTIONS_SHOWN).map((row) => {
+              const state = subscriptionState(row, open);
+              const wait = answerMs(row);
+              const endedAt = row.ended?.at ?? (state === 'done' ? session.closedAt : undefined);
+              return (
+                <tr key={row.n}>
+                  <th scope="row">
+                    {visible(row.track) || 'no name'}
+                    {row.namespace ? <span class="muted"> {visible(row.namespace)}</span> : null}
+                    {row.kind === 'PUBLISH' || row.by === 'server' ? <span class="chip">{row.kind === 'PUBLISH' ? `offered by the ${row.by}` : 'asked by the server'}</span> : null}
+                  </th>
+                  <td>
+                    <span class={`health-word ${SUBSCRIPTION_STYLE[state]}`}>{SUBSCRIPTION_TEXT[state]}</span>
+                  </td>
+                  <td>{formatTime(row.askedAt)}</td>
+                  <td>{wait === null ? '' : `${wait} ms`}</td>
+                  <td>{row.updates}</td>
+                  <td>{endedAt === undefined ? '' : formatTime(endedAt)}</td>
+                  <td class="details">{visible(subscriptionDetail(row, open))}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {rows.length > MAX_SUBSCRIPTIONS_SHOWN ? <p class="hint">The newest {MAX_SUBSCRIPTIONS_SHOWN} of {rows.length} show here.</p> : null}
+    </>
   );
 }
 
@@ -214,6 +272,7 @@ function SessionCard({ session, now, thresholds }: { session: SessionRow; now: n
           </table>
         </div>
       ) : null}
+      <Subscriptions session={session} />
       <h3>Events</h3>
       <EventList events={session.monitor.events} />
     </section>
@@ -241,7 +300,7 @@ export function MonitorView({
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
-  const shown = sessions.filter((session) => session.monitor.tracks.size > 0 || session.monitor.events.length > 0);
+  const shown = sessions.filter((session) => session.monitor.tracks.size > 0 || session.monitor.events.length > 0 || session.subscriptions.rows.size > 0);
   // What runs now comes first. Closed sessions and players that stopped are short lines below, in one list.
   const active = shown.filter((session) => isActive(session));
   const activePlayback = playback.filter((state) => now - state.lastAt < PLAYER_IDLE_MS);

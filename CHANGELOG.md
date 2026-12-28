@@ -7,6 +7,10 @@ All notable changes to this project are written here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Monitor** has a **Subscriptions** table for each live MoQ session: each subscription with its state (waiting, accepted,
+  refused, done), the time to its answer, its updates, and the error or how it ended. IETF MoQT drafts 7 to 23 and moq-lite 3
+  to 6. The HTML report has it too (#7).
+- moq-lite 3 to 6: Messages names SUBSCRIBE_UPDATE of the app and the answers of the server on a SUBSCRIBE stream (#7).
 - On a live MoQ session, the row of a chunk where a control message ends has a badge with its name, and a **Fields** tab shows
   what it says. IETF MoQT drafts 7 to 23 and moq-lite 3 to 6. The filter finds rows by these names (#6).
 - IETF MoQT drafts 18 to 23: every control message has its name and the fields before its parameters, such as PUBLISH,

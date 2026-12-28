@@ -4,6 +4,7 @@ import { avOffsetMs, monitorReport, series, type MonitorThresholds } from './mon
 import { playbackReport, playbackSeries, type PlaybackState } from './playback';
 import type { SessionRow } from './store';
 import { hostAndPath } from './format';
+import { answerMs, subscriptionDetail, subscriptionState } from './subscriptions';
 
 const escape = (value: unknown): string =>
   String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] as string);
@@ -46,6 +47,10 @@ ${report.events.length > 0 ? `<table><tr><th>Time</th><th>Event</th><th>Text</th
       tracks.find((track) => kinds.get(track.name) === 'video'),
       tracks.find((track) => kinds.get(track.name) === 'audio'),
     );
+    const subscriptions = Array.from(session.subscriptions.rows.values(), (row) => {
+      const wait = answerMs(row);
+      return `<tr><td>${escape(row.track)}</td><td>${escape(row.namespace)}</td><td>${escape(row.kind)} by the ${row.by}</td><td>${subscriptionState(row, open)}</td><td>${time(row.askedAt)}</td><td>${wait === null ? '' : `${wait} ms`}</td><td>${row.updates}</td><td>${row.ended ? time(row.ended.at) : ''}</td><td>${escape(subscriptionDetail(row, open))}</td></tr>`;
+    }).reverse();
     parts.push(`<section><h2>${escape(url)} <span class="chip">${escape(session.moqt)}</span> <span class="chip ${report.pass ? 'pass' : 'fail'}">${report.pass ? 'all checks pass' : 'checks fail'}</span></h2>
 <p>${open ? 'Open' : `Closed${session.closed?.closeCode === null || session.closed === null ? '' : ` (code ${session.closed.closeCode})`}`}${offset === null ? '' : ` · A/V: ${offset >= 0 ? `video ${offset} ms ahead` : `audio ${-offset} ms ahead`}`}</p>
 <table><tr><th>Track</th><th>Bitrate, last 10 s</th><th>Frames/s</th><th>Key every</th><th>Lag</th><th>Gaps</th><th>Pauses</th><th>Checks</th></tr>
@@ -56,6 +61,7 @@ ${report.tracks
   )
   .join('')}</table>
 ${tracks.map((track) => `<h3>${escape(track.name)}</h3>${chart(series(track, now, CHART_SECONDS, (bucket) => bucket.bytes * 8), `Bitrate of ${track.name}`)}`).join('')}
+${subscriptions.length > 0 ? `<h3>Subscriptions</h3><table><tr><th>Track</th><th>Namespace</th><th>Request</th><th>State</th><th>Asked at</th><th>Answer after</th><th>Updates</th><th>Ended at</th><th>Details</th></tr>${subscriptions.join('')}</table>` : ''}
 ${report.events.length > 0 ? `<h3>Events</h3><table><tr><th>Time</th><th>Kind</th><th>Track</th><th>Text</th></tr>${report.events.slice(-200).reverse().map((event) => `<tr><td>${time(event.at)}</td><td>${escape(event.kind)}</td><td>${escape(event.track ?? '')}</td><td>${escape(event.text)}</td></tr>`).join('')}</table>` : ''}
 </section>`);
   }

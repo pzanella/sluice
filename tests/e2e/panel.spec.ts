@@ -624,15 +624,24 @@ test.describe('inject', () => {
     // The list follows the newest rows, so the filter brings back the first ones.
     await panel.getByLabel('Filter payload text').fill('subscribe');
     const rows = panel.getByRole('listbox', { name: 'Messages' }).getByRole('option');
-    // The catalog, video and audio.
-    await expect(rows).toHaveCount(3);
+    // The catalog, video and audio, each with its answer.
+    await expect(rows).toHaveCount(6);
+    await expect(rows.filter({ hasText: 'SUBSCRIBE_OK' })).toHaveCount(3);
     const tracks: string[] = [];
-    for (const row of await rows.all()) {
+    for (const row of await rows.filter({ hasText: 'sent' }).all()) {
       await row.click();
       await expect(panel.locator('.json-tree')).toContainText('broadcast: "demo"');
       tracks.push(/track: "([^"]+)"/.exec(await panel.locator('.json-tree').innerText())?.[1] ?? '');
     }
     expect(tracks.sort()).toEqual(['audio', 'catalog.json', 'video']);
+
+    // Each one has a row in the Monitor, with the time of its answer.
+    await panel.getByRole('tab', { name: 'Monitor' }).click();
+    const table = panel.getByRole('table', { name: 'Subscriptions' });
+    await expect(table.locator('tbody tr')).toHaveCount(3);
+    const video = table.getByRole('row', { name: /^video/ });
+    await expect(video).toContainText('Accepted');
+    await expect(video).toContainText(/\d+ ms/);
   });
 
   test('SUBSCRIBE_NAMESPACE of draft 18: sent by the app, recorded, exported, and read in the opened file', async ({ page, worker, extensionId }) => {

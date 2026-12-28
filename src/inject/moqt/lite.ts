@@ -49,7 +49,10 @@ export interface LiteTracker {
 
 const trackKey = (track: LiteTrack): string => `${track.broadcast}\u0000${track.name}`;
 
-/** `onMessage` gets each request that the app writes first on a stream: SUBSCRIBE (type 2) or TRACK (type 6). */
+/**
+ * `onMessage` gets each request that the app writes first on a stream, SUBSCRIBE (type 2) or TRACK (type 6), and then what
+ * follows on a SUBSCRIBE stream. An update has no type on the wire: it comes with the type of its stream.
+ */
 export function createLiteTracker(
   version: number,
   onCatalog?: (broadcast: string, json: string) => void,
@@ -63,12 +66,57 @@ export function createLiteTracker(
   const sentBytes = new Map<number, Uint8Array>();
   const receivedBytes = new Map<number, Uint8Array>();
   const done = new Set<number>();
+  /** SUBSCRIBE streams: what the two sides write after the request, until a message is all here. Null: not read any more. */
+  const updates = new Map<number, Uint8Array | null>();
+  const answers = new Map<number, Uint8Array | null>();
 
   /** The message after the type: a size, then the fields. Null until it is all here. */
   const body = (data: Uint8Array, at: number): { from: number; to: number } | null => {
     const size = readVarint(data, at);
     if (!size || size.next + size.value > data.length) return null;
     return { from: size.next, to: size.next + size.value };
+  };
+
+  /** Reads whole messages from the start of `data` with `parse`, which gives the end of one, or null when it is not all here. */
+  const follow = (store: Map<number, Uint8Array | null>, streamId: number, data: Uint8Array, parse: (data: Uint8Array) => number | null): void => {
+    const before = store.get(streamId);
+    if (!before) return;
+    let rest = join([before, data]);
+    for (let end = parse(rest); end !== null; end = parse(rest)) rest = rest.slice(end);
+    store.set(streamId, rest.length > MAX_CONTROL_BYTES ? null : rest);
+  };
+
+  /** SUBSCRIBE_UPDATE: a size, then the fields, with no type. Its fields are not read. */
+  const parseUpdate = (data: Uint8Array): number | null => {
+    const range = body(data, 0);
+    if (range) onMessage?.(STREAM_SUBSCRIBE, 'SUBSCRIBE_UPDATE', {});
+    return range && range.to;
+  };
+
+  /**
+   * An answer: a type, a size, then the fields. Versions 3 and 4: OK, DROP. Versions 5 and 6: START, END, DROP.
+   * In OK a group is written plus one, and 0 says no limit.
+   */
+  const parseAnswer = (data: Uint8Array): number | null => {
+    const type = readVarint(data, 0);
+    const range = type && body(data, type.next);
+    if (!range) return null;
+    const name = (version <= 4 ? ['SUBSCRIBE_OK', 'SUBSCRIBE_DROP'] : ['SUBSCRIBE_START', 'SUBSCRIBE_END', 'SUBSCRIBE_DROP'])[type.value];
+    if (name === undefined) return range.to;
+    const fields: Record<string, number> = {};
+    const message = data.subarray(0, range.to);
+    // OK starts with a priority and an order flag, one byte each.
+    let at = name === 'SUBSCRIBE_OK' ? range.from + 2 : range.from;
+    const keys = { SUBSCRIBE_OK: ['max_age', 'start_group', 'end_group'], SUBSCRIBE_START: ['start_group'], SUBSCRIBE_END: ['end_group'], SUBSCRIBE_DROP: ['start_group', 'end_group', 'error_code'] }[name] ?? [];
+    for (const key of keys) {
+      const value = readVarint(message, at);
+      if (!value) break;
+      at = value.next;
+      if (name !== 'SUBSCRIBE_OK' || key === 'max_age') fields[key] = value.value;
+      else if (value.value > 0) fields[key] = value.value - 1;
+    }
+    onMessage?.(type.value, name, fields);
+    return range.to;
   };
 
   const parseSent = (streamId: number, data: Uint8Array): boolean => {
@@ -93,6 +141,11 @@ export function createLiteTracker(
     if (id) subscribes.set(id.value, track);
     else asked.set(streamId, track);
     onMessage?.(type.value, id ? 'SUBSCRIBE' : 'TRACK', { ...(id ? { subscribe_id: id.value } : {}), broadcast: broadcast.value, track: name.value });
+    if (id && onMessage) {
+      updates.set(streamId, new Uint8Array(0));
+      answers.set(streamId, new Uint8Array(0));
+      follow(updates, streamId, data.subarray(range.to), parseUpdate);
+    }
     return true;
   };
 
@@ -117,7 +170,7 @@ export function createLiteTracker(
   const tracker: LiteTracker = {
     version,
     sent(streamId, data) {
-      if (done.has(streamId)) return;
+      if (done.has(streamId)) return follow(updates, streamId, data, parseUpdate);
       const all = collect(sentBytes, streamId, data);
       if (parseSent(streamId, all) || all.length >= MAX_CONTROL_BYTES) {
         done.add(streamId);
@@ -126,7 +179,7 @@ export function createLiteTracker(
     },
     received(streamId, data) {
       const track = asked.get(streamId);
-      if (!track) return;
+      if (!track) return follow(answers, streamId, data, parseAnswer);
       const all = collect(receivedBytes, streamId, data);
       if (parseInfo(track, all) || all.length >= MAX_CONTROL_BYTES) {
         asked.delete(streamId);
