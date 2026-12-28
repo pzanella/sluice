@@ -9,7 +9,8 @@ description: Tokens, layout and components of the Sluice UI (DevTools panel, pop
   `--border`, `--control-border`, `--accent`, `--accent-soft`, `--accent-fg`, `--record`, `--hold` (amber), `--drop` (red),
   `--modified` (purple), `--injected` (green), `--delayed` (blue), `--key` (key frames), `--kind-uni|bidi|datagram|out`.
 - Shape and type: `--radius`, `--radius-lg`, `--shadow`, `--font-ui`, `--font-mono`.
-- Light and dark: `prefers-color-scheme`, and `chrome.devtools.panels.themeName` sets `data-theme` when it is known.
+- Light and dark: `prefers-color-scheme`, and `chrome.devtools.panels.themeName` sets `data-theme` when it is known, and again
+  when the DevTools theme changes.
 - Form controls share one look in `controls.css` (selectors start with `:root`, as it loads before the view CSS).
 - Every color state comes with an icon or a label (never color alone). Icons: line icons in `icons.tsx`, drawn for Sluice.
 - UI text in English only, short and plain.
