@@ -141,4 +141,4 @@ When the panel is at most 360 px wide, the sidebar goes above the list.
 - On streams, a chunk is not a message of the app. Chunk borders come from the network and the browser. With moq-lite 3
   to 6 and IETF drafts 7 to 23, a row is one whole frame or object instead (ADR-23, ADR-30).
 - Counters come from the page, so a hostile page can report false numbers.
-- The theme follows the DevTools theme.
+- The theme follows the DevTools theme, also when you change it while the panel is open.

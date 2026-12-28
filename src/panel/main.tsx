@@ -19,8 +19,13 @@ let hasNavigated = false;
 let siteConfig: SiteConfig | null = null;
 let requestId = 0;
 const tabId = chrome.devtools.inspectedWindow.tabId;
-// Follow DevTools, which can differ from the system.
-document.documentElement.dataset.theme = chrome.devtools.panels.themeName === 'dark' ? 'dark' : 'light';
+// Follow DevTools, which can differ from the system, also when its theme changes while the panel is open.
+const showTheme = (theme: string): void => {
+  document.documentElement.dataset.theme = theme === 'dark' ? 'dark' : 'light';
+};
+showTheme(chrome.devtools.panels.themeName);
+// Not there in the tests that open this page in a tab.
+chrome.devtools.panels.setThemeChangeHandler?.(showTheme);
 
 const askForConfig = (connection: Connection): void => {
   if (siteOrigin) connection.send({ v: 1, type: 'get-config', id: ++requestId, payload: { targetOrigin: siteOrigin } });

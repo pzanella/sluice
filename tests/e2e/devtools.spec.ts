@@ -150,5 +150,11 @@ test.describe('real DevTools', () => {
     // The Rules view opens simple; Advanced shows the site it saves for.
     await evaluate(panel, "[...document.querySelectorAll('[role=radio]')].find((button) => button.textContent === 'Advanced').click()");
     await expect.poll(() => evaluate<string>(panel, 'document.body.innerText')).toContain('Rules for http://localhost:8080');
+
+    // The panel follows the theme of DevTools while it is open (#33).
+    for (const theme of ['dark', 'default', 'dark']) {
+      await evaluate(devtools, `import('./core/common/common.js').then((Common) => Common.Settings.Settings.instance().moduleSetting('ui-theme').set('${theme}'))`);
+      await expect.poll(() => evaluate<string>(panel, 'document.documentElement.dataset.theme')).toBe(theme === 'dark' ? 'dark' : 'light');
+    }
   });
 });

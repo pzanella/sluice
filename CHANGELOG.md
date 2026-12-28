@@ -33,6 +33,7 @@ All notable changes to this project are written here. The format follows
   type number, on IETF MoQT sessions.
 
 ### Fixed
+- The panel follows the DevTools theme when it changes while DevTools is open. Before, it kept the old one (#33).
 - SUBSCRIBE_NAMESPACE (0x50, drafts 18 to 23) is read: the `.moqtrace` export has its request ID and its namespace prefix (#18).
 - The JSON tab of a message shows only the tree. Before, it also showed a piece of code and the same JSON as plain text.
 
