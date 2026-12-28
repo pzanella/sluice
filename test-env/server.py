@@ -183,6 +183,9 @@ class WebTransportProtocol(QuicConnectionProtocol):
         self._moq_requests.pop(event.stream_id, None)
         self._moq_done.add(event.stream_id)
         sub_id, track = found
+        # SUBSCRIBE_OK: type 0, a size, then priority, order flag, max age, start and end group (0: no limit).
+        self._quic.send_stream_data(event.stream_id, bytes([0, 5, 0, 0, 0, 0, 0]))
+        self.transmit()
         self._push_tasks.append(asyncio.ensure_future(self._moq_track(event.session_id, sub_id, track)))
 
     def _group(self, session_id: int, sub_id: int, sequence: int) -> int:

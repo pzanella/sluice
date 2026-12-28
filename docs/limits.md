@@ -10,7 +10,7 @@ What Sluice cannot do, or does with limits. The README lists the main ones.
   takes the object before it as the end of the group (ADR-23). Object datagrams were tested only with vectors and unit tests. Streams were tested with a real server on drafts 14, 16, 18 and 22 only.
 - **IETF MoQT: what is not read yet.** Messages shows the name and the fields of all the control messages of drafts 7 to 23, on
   a live session and in an opened `.moqtrace` file. Their parameters and track properties are not read, and neither are the
-  fields after a filter type (drafts 12 to 14). On moq-lite, only the SUBSCRIBE or TRACK that opens a stream is read; the answers of the server are not. The media time of CMAF fragments is not read, so the lag and A/V offset checks
+  fields after a filter type (drafts 12 to 14). On moq-lite, the SUBSCRIBE or TRACK that opens a stream is read, and the answers and updates of a SUBSCRIBE; other streams, and requests that the server opens, are not. The moq-lite answers were checked with unit tests and the local server only. The media time of CMAF fragments is not read, so the lag and A/V offset checks
   of the Monitor have no data on IETF sessions. A replay gives the streams of an IETF session at their recorded time, not
   after the request of the app: a player much slower than in the recording can miss them.
 - **Workers with a CSP `worker-src` without `blob:` cannot be instrumented.** They stay native (ADR-14), and the panel

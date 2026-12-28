@@ -20,6 +20,8 @@ export interface OutgoingDeps {
   decode?: (data: Uint8Array<ArrayBuffer>) => MoqControl[] | undefined;
   /** Sees the bytes that the network gets, in order. It must copy what it keeps. */
   onSent?: (data: Uint8Array<ArrayBuffer>) => void;
+  /** The app ended the stream: a close, or an abort. */
+  onEnd?: (how: 'fin' | 'reset') => void;
   hold?: (ctx: ChunkContext, data: Uint8Array<ArrayBuffer>, offer: HoldOffer) => { decision: Promise<HoldDecision>; cancel: () => void };
 }
 
@@ -108,10 +110,12 @@ export function wrapWritable(native: WritableStream, meta: OutgoingMeta, deps: O
         return out.write(data === bytes ? chunk : data) as Promise<void>;
       },
       close() {
+        deps.onEnd?.('fin');
         return nativeWriter().close();
       },
       abort(reason) {
         for (const cancel of cancels) cancel();
+        deps.onEnd?.('reset');
         return nativeWriter().abort(reason);
       },
     },

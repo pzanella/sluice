@@ -63,6 +63,24 @@ A key frame that a rule drops is an event too, so the track shows **Problem**. A
 **Reset checks** starts counts, checks and events from zero, for example after you change a rule. **Clear** in Messages does
 it too.
 
+### Subscriptions
+
+On a live MoQ session, one row for each subscription, newest first:
+
+| Column | What it says |
+|---|---|
+| Track | The track, with its namespace or broadcast. A mark says when the server asked for it, or when a side offered it (PUBLISH) |
+| State | **Waiting** (no answer yet), **Accepted**, **Refused** or **Done** |
+| Asked at | When the request went out |
+| Answer after | Time from the request to the answer. It includes a delay that a rule adds to the request |
+| Updates | How many times the subscription was changed (SUBSCRIBE_UPDATE or REQUEST_UPDATE) |
+| Ended at, Details | When and how it ended: the code and the reason of an error, or who ended it |
+
+It works for IETF MoQT drafts 7 to 23 and moq-lite 3 to 6. moq-lite has no error message, so a stream that the server resets
+before an answer counts as **Refused**. moq-lite 5 and 6 have no accept message either: the answer is SUBSCRIBE_START, which
+comes when the server knows the first group. The list keeps 256 subscriptions of each session; ended ones go first. **Clear** in
+Messages removes the ended ones, and **Reset checks** changes nothing here.
+
 ### Limits you can set
 
 At the top: **Warn when a track has no frame for** (default 1000 ms) and **when key frames are more than** (default 5 s; 0 turns
@@ -79,7 +97,7 @@ for example `12:03:10 → 12:03:31, 21 s`. Click a line to see its full card. Wh
 
 ### Save HTML report
 
-**Save HTML report** (at the top) gives one HTML file with Playback, each session with its tracks, checks, lag, A/V, bitrate
+**Save HTML report** (at the top) gives one HTML file with Playback, each session with its tracks, subscriptions, checks, lag, A/V, bitrate
 charts and events. It has no script, no outside resource and no payloads, and the URLs have no query, so you can attach it to a
 ticket and anyone can open it.
 
@@ -135,6 +153,8 @@ the scenario that drops key frames the `key-frames` check fails.
 
 ## Limits
 
+- Subscriptions that started before the panel opened have no row, and an opened `.moqtrace` file has none. The answers of the
+  server show only if the app reads that stream. When messages were lost under heavy load, a row can stay in an old state.
 - The Monitor counts what reaches the panel. Under heavy load that is a sample (at most 500 messages per second for each frame),
   and the status bar says how many messages were not shown.
 - Times are when the network delivered a frame to Sluice, before rules. A stall or a delay of Sluice does not show as a pause.

@@ -31,6 +31,8 @@ export interface ByteStreamDeps {
   /** What the network delivered, before any rule. It must copy what it keeps. */
   /** What it returns is the control messages that ended in this chunk, for a stream with no framer. */
   onRaw?: (data: Uint8Array<ArrayBuffer> | null, fin: boolean) => MoqControl[] | undefined;
+  /** The app cancelled the stream, or the native stream failed with `error`. Not called for a normal end, which `onRaw` tells. */
+  onBroken?: (by: 'app' | 'server', error: unknown) => void;
   /** Gives the caller a way to deliver a chunk from the panel. It returns why not, or null. */
   exposeInject?: (inject: (data: Uint8Array<ArrayBuffer>) => InjectFailure | null) => void;
   /** A rule asked for a stall, a close or a reset. A reset is done here: the stream errors for the app (ADR-41). */
@@ -423,7 +425,10 @@ export function wrapByteStream(native: NativeStream, meta: StreamMeta, deps: Byt
         }
       });
       // A native error reaches the app at once, even when the pump waits on backpressure.
-      reader.closed.catch(fail);
+      reader.closed.catch((err: unknown) => {
+        fail(err);
+        deps.onBroken?.('server', err);
+      });
       void pump();
     },
     pull() {
@@ -437,6 +442,7 @@ export function wrapByteStream(native: NativeStream, meta: StreamMeta, deps: Byt
     cancel(reason) {
       // Same as with the native stream: this sends STOP_SENDING to the server.
       shutdown();
+      deps.onBroken?.('app', reason);
       return reader.cancel(reason);
     },
   };

@@ -7,6 +7,7 @@ import { decodePreview, toText } from './format';
 import { notePlayback, type PlaybackState } from './playback';
 import { RecordingCollector, withoutQuery, type RecordingRow } from './recordings';
 export type { RecordingRow } from './recordings';
+import { clearEnded, newSubscriptionLog, noteControls, noteReset, noteStreamEnd, type SubscriptionLog } from './subscriptions';
 import { DEFAULT_THRESHOLDS, newSessionMonitor, noteClosed, noteConnection, noteFrame, type MonitorThresholds, type SessionMonitor } from './monitor';
 
 export const STORE_LIMITS = { tracks: 256, catalogs: 16, injectResults: 64, holds: 256, rows: 5000, sessions: 1024, sessionsPerFrame: 256, streamsPerSession: 1024, frames: 256, workersPerFrame: 64 } as const;
@@ -83,6 +84,8 @@ export interface SessionRow {
   aliasNames?: Map<number, string>;
   /** History and problems for the Monitor view (ADR-42). */
   monitor: SessionMonitor;
+  /** Requested, answered, updated, done (ADR-65). */
+  subscriptions: SubscriptionLog;
   /** When a stall that the panel or a rule started ends, in the clock of the page. */
   stalledUntil: number | null;
 }
@@ -230,6 +233,7 @@ export class PanelStore {
       session.streams.clear();
       session.tracks.clear();
       session.monitor = newSessionMonitor();
+      clearEnded(session.subscriptions);
       const frame = this.frames.get(session.documentId);
       if (frame) frame.sessions++;
     }
@@ -292,6 +296,7 @@ export class PanelStore {
         catalogs: new Map(),
         tracks: new Map(),
         monitor: newSessionMonitor(),
+        subscriptions: newSubscriptionLog(),
         stalledUntil: null,
       };
       this.sessions.set(key, session);
@@ -385,8 +390,14 @@ export class PanelStore {
         if (!session) return;
         const { action, streamId, at } = inner.payload;
         noteConnection(session.monitor, action, streamId, at);
+        if (action.type === 'reset-stream' && streamId !== null) noteReset(session.subscriptions, streamId, at);
         if (action.type === 'stall') session.stalledUntil = at + action.durationMs;
         this.version++;
+        return;
+      }
+      case 'stream-end': {
+        const session = this.session(frame, inner.payload.sessionId);
+        if (session) noteStreamEnd(session.subscriptions, inner.payload, session.moqt.startsWith('moq-lite'));
         return;
       }
       case 'moq-track-name': {
@@ -414,6 +425,7 @@ export class PanelStore {
         if (session) {
           const { draft } = inner.payload;
           const { lite } = inner.payload;
+          session.subscriptions.perStream = lite !== undefined || (draft !== null && draft >= 17);
           if (lite !== undefined) {
             session.moqt = LITE_VERSIONS.has(lite) ? `moq-lite ${lite}` : lite === 0 ? 'moq-lite (version in its setup), chunks only' : `moq-lite ${lite}, chunks only`;
             break;
@@ -576,6 +588,7 @@ export class PanelStore {
     }
     if (item.kind === 'datagram') session.hasDatagrams = true;
     else if (item.streamId !== null) this.addStream(session, { streamId: item.streamId, kind: item.kind, origin: null });
+    if (item.control) noteControls(session.subscriptions, item);
     // IETF objects have a name once SUBSCRIBE went by (ADR-45). Before that, the alias stands in.
     if (item.moqt && !item.outgoing) {
       const { trackAlias, fetch } = item.moqt;

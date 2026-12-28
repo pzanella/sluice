@@ -162,6 +162,8 @@ const demo = {
       const writer = stream.writable.getWriter();
       await writer.write(subscribe(id, track));
       writer.releaseLock();
+      // The answer of the server. It ends with the session.
+      void readStream(stream.readable).catch(() => undefined);
     }
     const reader = transport.incomingUnidirectionalStreams.getReader();
     guard(

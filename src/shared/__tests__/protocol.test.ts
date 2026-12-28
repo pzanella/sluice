@@ -333,6 +333,15 @@ describe('connection messages (ADR-41)', () => {
     expect(parsePanelRequest({ ...request, payload: { ...request.payload, action: { type: 'explode' } } }).ok).toBe(false);
   });
 
+  it('a stream end passes, and one with another side, way or code fails', () => {
+    const message = { v: 1, type: 'stream-end', id: 1, payload: { sessionId: 1, streamId: 2, by: 'server', how: 'reset', code: 13, at: 5 } };
+    expect(parseRuntimeMessage(message)).toEqual({ ok: true, value: message });
+    expect(parseRuntimeMessage({ ...message, payload: { ...message.payload, code: null } }).ok).toBe(true);
+    for (const bad of [{ by: 'x' }, { how: 'x' }, { code: 'x' }, { code: -1 }, { streamId: null }]) {
+      expect(parseRuntimeMessage({ ...message, payload: { ...message.payload, ...bad } }).ok).toBe(false);
+    }
+  });
+
   it('a connection event from the page passes', () => {
     const message = { v: 1, type: 'connection-event', id: 1, payload: { sessionId: 1, action: { type: 'stall', durationMs: 500 }, streamId: null, at: 5 } };
     expect(parseRuntimeMessage(message).ok).toBe(true);
