@@ -1,6 +1,6 @@
 // Service worker: keeps the content scripts in line with the granted origins, routes messages by tabId, stores rules.
 import { CONFIG_KEY_PREFIX, originPattern, readWorkerSites, WORKER_SITES_KEY } from '../shared/origins';
-import { GET_PAGE_STATUS } from '../shared/page-status';
+import { GET_PAGE_STATUS, RELOAD_TO_PLAY, type ReloadToPlay } from '../shared/page-status';
 import { createBadges } from './badge';
 import { createConfigStore } from './config-store';
 import { createSyncQueue, keepGrantedWorkerSites, syncContentScripts } from './content-scripts';
@@ -89,6 +89,10 @@ const router = createRouter({
   extensionId: chrome.runtime.id,
   panelUrl: chrome.runtime.getURL('panel/panel.html'),
   now: () => Date.now(),
+  reloadToPlay: (tabId, targetOrigin, marker) => {
+    const message: ReloadToPlay = { type: RELOAD_TO_PLAY, targetOrigin, marker };
+    chrome.tabs.sendMessage(tabId, message, { frameId: 0 }).catch(() => undefined);
+  },
   wakeTab: (tabId, force) => {
     // No listener answers when no frame of the tab has a script. That is normal, so the error is ignored.
     chrome.tabs.sendMessage(tabId, { type: 'wake', force: force === true }).catch(() => undefined);

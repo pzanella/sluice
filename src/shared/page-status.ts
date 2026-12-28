@@ -1,7 +1,18 @@
 // What a page really runs, as opposed to what is granted. The script of a page stays until the page reloads, so the
 // two can differ in both directions. The answer comes from the bridge of the top frame.
+import type { ReplayMarker } from './replay-marker';
+
 export const GET_PAGE_STATUS = 'get-page-status';
 export const PAGE_READY = 'page-ready';
+/** Service worker to the bridge of the top frame: leave a note for the next page, then reload (ADR-68). */
+export const RELOAD_TO_PLAY = 'reload-to-play';
+
+export interface ReloadToPlay {
+  type: typeof RELOAD_TO_PLAY;
+  /** The site the user asked for. */
+  targetOrigin: string;
+  marker: ReplayMarker;
+}
 
 export interface PageStatus {
   /** The MAIN script took the nonce, so it ran. */

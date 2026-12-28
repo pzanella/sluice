@@ -12,8 +12,11 @@ Sluice saves what the network sends to your app, and plays it again with no serv
    ![Record view](../images/record.png)
 
 3. Choose what happens at the end, in **Replay options**.
-4. Click **Play** on a card, or **Play a saved file**. Nothing plays yet. Start a new session in your app, with no reload: the
-   next session to the same place (origin and path, whatever its query) plays it.
+4. Click **Play** on a card, or **Play a saved file**. Nothing plays yet: the next session to the same place (origin and path,
+   whatever its query) plays it. Start a new session in your app, or use one of the two buttons at the top:
+   - **Close live session** closes the open sessions to that place. Use it for a player that connects again by itself.
+   - **Reload and play** reloads the page, and its first session to that place gets the recording. Use it for a player that
+     connects when the page loads.
 5. Click **Stop playing** at the top of **Record** to end the replay. The app can then go live.
 
 ![The box on the page during a replay](../images/replay-overlay.png)
@@ -70,8 +73,11 @@ What to expect:
 - **You can start recording at any time.** The recording also holds the first 2 MiB of each open session, as an app needs its start to play. It then jumps to the moment you started.
 - **Only what the app read is in it**, up to 32 MiB in a page. Past that, the row says "Not complete".
 - **A failed connection to `127.0.0.1:9` in the console is normal** during a replay: this is how Sluice keeps the real server out. The token of the app is not needed.
-- **Click Play first, then start the session.** A session that is already starting stays live. A reload loses what is armed, so a session
-  that starts at page load does not play.
+- **Click Play first, then start the session.** A session that is already open stays live, until **Close live session**. A reload
+  by hand loses what is armed: use **Reload and play**, which works for one reload.
+- **After Reload and play**, a session that opens before the recording has arrived waits for it, as with a slow server. If the
+  recording does not arrive (20 s at most), the session fails, and the next one is live. A session that a **worker** opens at once
+  can still go live. The panel must stay open.
 - **Delete** removes a recording from the panel. If it waits or plays, the replay stops, and the next session of the app is live. Saved files stay on your disk.
 - **Workers:** their sessions are recorded, and they do not play.
 - **Each request gets its own answer.** A recording keeps the first bytes that the app wrote on each stream it opened. In a replay, a stream of the app gets the recorded stream that answers the same request (for moq-lite: the same broadcast and track), in any order. moq-lite subscribe IDs are changed to the ones the app uses now. If the app asks again for a track, it gets the same answer again, and the new groups go to the newest request. A track that is not in the recording (another quality) gets the recorded track of the same kind, for example `.avc3` or `.aac`. A request with nothing of its kind gets no answer, and its stream stays open. Older recordings play in the order of opening.

@@ -144,6 +144,56 @@ test.describe('record and replay', () => {
     await expect(panel.getByRole('button', { name: 'Cancel play' })).toHaveCount(0);
   });
 
+  /** `test-env/demo/auto.html`: its first script opens a session, as a player that starts by itself. `again`: it connects again when it closes. */
+  const openAutoPlayer = async (page: Page, again: boolean): Promise<void> => {
+    await openDemo(page);
+    await page.evaluate(async (again) => {
+      const config = (await (await fetch('/config.json')).json()) as object;
+      localStorage.setItem('auto', JSON.stringify({ ...config, again }));
+    }, again);
+    await page.goto('http://localhost:8080/auto.html');
+  };
+  const gotBy = (page: Page): Promise<string[][]> => page.evaluate(() => (window as unknown as { got: string[][] }).got);
+  /** Records the session that is open now, and clicks Play. Returns what the player got live. */
+  const recordAndPlay = async (page: Page, panel: Page): Promise<string[]> => {
+    await panel.getByRole('tab', { name: 'Record' }).click();
+    await expect.poll(async () => (await gotBy(page))[0]?.length).toBeGreaterThan(1);
+    await panel.getByRole('button', { name: 'Start recording' }).click();
+    await panel.waitForTimeout(1500);
+    await panel.getByRole('button', { name: 'Stop recording' }).click();
+    await expect(panel.locator('.recording-card')).toHaveCount(1, { timeout: 10_000 });
+    const live = (await gotBy(page))[0] ?? [];
+    await panel.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(panel.locator('.replay-state')).toContainText('Replay ready');
+    return live;
+  };
+
+  test('Close live session: a player that connects again gets the recording', async ({ page, worker, extensionId }) => {
+    await openAutoPlayer(page, true);
+    const panel = await openPanel(page, worker, extensionId);
+    const live = await recordAndPlay(page, panel);
+    await panel.getByRole('button', { name: 'Close live session' }).click();
+    await expect(panel.locator('.replay-state')).toContainText(/Replaying|Replay ended/, { timeout: 10_000 });
+    await expect(panel.getByRole('button', { name: 'Close live session' })).toHaveCount(0);
+    await expect.poll(async () => (await gotBy(page))[1]?.length).toBeGreaterThan(1);
+    expect(live).toContain((await gotBy(page))[1]?.[0]);
+  });
+
+  test('Reload and play: a player that connects at page load gets the recording, once', async ({ page, worker, extensionId }) => {
+    await openAutoPlayer(page, false);
+    const panel = await openPanel(page, worker, extensionId);
+    const live = await recordAndPlay(page, panel);
+    await Promise.all([page.waitForEvent('load'), panel.getByRole('button', { name: 'Reload and play' }).click()]);
+    await expect(panel.locator('.replay-state')).toContainText(/Replaying|Replay ended/, { timeout: 10_000 });
+    await expect.poll(async () => (await gotBy(page))[0]?.length).toBeGreaterThan(1);
+    // The first session of the page, which opened before any message could reach it.
+    expect(live).toContain((await gotBy(page))[0]?.[0]);
+    expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+    await page.reload();
+    await expect.poll(async () => (await gotBy(page))[0]?.length).toBeGreaterThan(1);
+    expect(live).not.toContain((await gotBy(page))[0]?.[0]);
+  });
+
   test('a file that is not a recording is refused', async ({ page, worker, extensionId }) => {
     await openDemo(page);
     const panel = await openPanel(page, worker, extensionId);

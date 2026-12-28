@@ -1,8 +1,8 @@
 // The panel: top bar, view tabs and views (ADR-38).
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { formatBytes } from './format';
-import type { ArmPart } from './recordings';
-import { type InjectKind, type PanelConnectionAction, type TraceFile, type ReplayEnd } from '../shared/protocol';
+import { withoutQuery, type ArmPart } from './recordings';
+import { type InjectKind, type PanelConnectionAction, type ReplayEnd } from '../shared/protocol';
 import type { RuntimeConfig } from '../shared/rules';
 import { HoldView, type HoldAction } from './holds';
 import { InjectView } from './inject';
@@ -66,7 +66,8 @@ interface AppProps {
   onResolve: (row: HoldRow, action: HoldAction) => boolean;
   onInject: (target: InjectTarget, kind: InjectKind, data: string) => number | null;
   onRecord: (on: boolean) => boolean;
-  onArm: (parts: ArmPart[], options: { end: ReplayEnd; overlay: boolean }) => boolean;
+  /** With `reloadOrigin`, the tab reloads and the recording is for its next page, if the tab is still on this site. */
+  onArm: (parts: ArmPart[], options: { end: ReplayEnd; overlay: boolean }, reloadOrigin?: string) => boolean;
   onDisarm: () => boolean;
   onConnection: (session: SessionRow, action: PanelConnectionAction) => boolean;
 }
@@ -107,7 +108,7 @@ export function App({ connected, origin, site, onSave, onResolve, onInject, onRe
   const [, setTick] = useState(0);
   const [armedUrl, setArmedUrl] = useState<string | null>(null);
   /** The recording that waits or plays: deleting it stops the replay. */
-  const [armedTrace, setArmedTrace] = useState<TraceFile | null>(null);
+  const [armedParts, setArmedParts] = useState<ArmPart[]>([]);
   const [end, setEnd] = useState<ReplayEnd>('hold');
   const [overlay, setOverlay] = useState(true);
   const version = useStoreVersion();
@@ -152,12 +153,26 @@ export function App({ connected, origin, site, onSave, onResolve, onInject, onRe
     const sent = onDisarm();
     if (sent) {
       setArmedUrl(null);
-      setArmedTrace(null);
+      setArmedParts([]);
       store.replayStartedUrl = null;
       store.replayEndedUrl = null;
     }
     return sent;
   };
+  const arm = (parts: ArmPart[], reloadOrigin?: string): boolean => {
+    const trace = parts[0]?.trace;
+    if (!trace) return false;
+    const sent = onArm(parts, { end, overlay }, reloadOrigin);
+    if (sent) {
+      store.replayStartedUrl = null;
+      store.replayEndedUrl = null;
+      setArmedUrl(trace.url);
+      setArmedParts(parts);
+    }
+    return sent;
+  };
+  /** Live sessions to the place of the recording that waits: a player that lost its session makes a new one. */
+  const inTheWay = waiting === null ? [] : Array.from(store.sessions.values()).filter((session) => !session.closed && !session.replay && session.url !== null && withoutQuery(session.url) === withoutQuery(waiting));
   const record = (on: boolean): boolean => {
     // A recording is of the live server: a replay that waits or plays would take the next session.
     if (on && (armedUrl || store.replayStartedUrl)) disarm();
@@ -194,6 +209,22 @@ export function App({ connected, origin, site, onSave, onResolve, onInject, onRe
           >
             {waiting ? 'Replay ready: start a new session in the app' : endedUrl ? (end === 'hold' ? 'Replay ended: the app shows the last frame' : 'Replay ended') : 'Replaying'}
           </span>
+        ) : null}
+        {inTheWay.length > 0 ? (
+          <button
+            type="button"
+            title="For a player that connects again by itself: its next session gets the recording."
+            onClick={() => {
+              for (const session of inTheWay) onConnection(session, { type: 'close-session', closeCode: 0, reason: 'Closed by Sluice' });
+            }}
+          >
+            Close live session
+          </button>
+        ) : null}
+        {waiting && currentOrigin ? (
+          <button type="button" disabled={!connected()} title="For a player that connects when the page loads: its first session gets the recording." onClick={() => arm(armedParts, currentOrigin)}>
+            Reload and play
+          </button>
         ) : null}
         {waiting || (startedUrl && end !== 'live') ? (
           <button type="button" onClick={() => disarm()}>
@@ -308,7 +339,7 @@ export function App({ connected, origin, site, onSave, onResolve, onInject, onRe
             rows={Array.from(store.recordings.values())}
             onDelete={(key) => {
               // A recording that is gone cannot play: its replay stops, and the next session of the app is live.
-              if (armedTrace && store.recordings.get(key)?.trace === armedTrace) disarm();
+              if (armedParts[0] && store.recordings.get(key)?.trace === armedParts[0].trace) disarm();
               store.deleteRecording(key);
             }}
             armedUrl={waiting}
@@ -331,18 +362,7 @@ export function App({ connected, origin, site, onSave, onResolve, onInject, onRe
               setView('monitor');
               return null;
             }}
-            onArm={(parts) => {
-              const trace = parts[0]?.trace;
-              if (!trace) return false;
-              const sent = onArm(parts, { end, overlay });
-              if (sent) {
-                store.replayStartedUrl = null;
-                store.replayEndedUrl = null;
-                setArmedUrl(trace.url);
-                setArmedTrace(trace);
-              }
-              return sent;
-            }}
+            onArm={(parts) => arm(parts)}
           />
         ) : view === 'rules' ? (
           <div class="rules-tab">

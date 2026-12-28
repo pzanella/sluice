@@ -348,7 +348,21 @@ type PanelRequest =
   /** To all frames of the site of the tab. */
   | Extract<ControlMessage, { type: 'record' }>
   /** To the top frame only. */
-  | Extract<ControlMessage, { type: 'replay-arm' | 'replay-clear' }>;
+  | Extract<ControlMessage, { type: 'replay-arm' | 'replay-clear' }>
+  /**
+   * The next `parts` messages of type `replay-arm` are for the page after a reload (ADR-68). The worker keeps them, then reloads the
+   * tab. `url`, `protocol`, `end` and `overlay` are the ones of the recording.
+   */
+  | Envelope<'replay-reload', ReplayReload>;
+
+interface ReplayReload {
+  targetOrigin: string;
+  parts: number;
+  url: string;
+  protocol: string;
+  end: ReplayEnd;
+  overlay: boolean;
+}
 
 const envelope = (check: Check, value: unknown, path: string): { type: unknown; id: number; payload: unknown } | undefined => {
   const raw = check.object(value, path, ['v', 'type', 'id', 'payload']);
@@ -1060,6 +1074,19 @@ function panelRequest(check: Check, value: unknown, path: string): PanelRequest 
     const documentId = check.string(raw.documentId, `${path}.payload.documentId`, 128, 1);
     const payload = injectRequest(check, raw, `${path}.payload`);
     return documentId === undefined || !payload ? undefined : { v: PROTOCOL_VERSION, type: 'inject', id: head.id, payload: { ...payload, documentId } };
+  }
+  if (head.type === 'replay-reload') {
+    const at = `${path}.payload`;
+    const raw = check.object(head.payload, at, ['targetOrigin', 'parts', 'url', 'protocol', 'end', 'overlay']);
+    if (!raw) return undefined;
+    const targetOrigin = check.string(raw.targetOrigin, `${at}.targetOrigin`, PROTOCOL_LIMITS.url, 1);
+    const parts = check.integer(raw.parts, `${at}.parts`);
+    const url = httpsUrl(check, raw.url, `${at}.url`);
+    const protocol = check.string(raw.protocol, `${at}.protocol`, 64);
+    const end = check.oneOf(raw.end, `${at}.end`, REPLAY_ENDS);
+    const overlay = check.boolean(raw.overlay, `${at}.overlay`);
+    if (targetOrigin === undefined || !parts || url === undefined || protocol === undefined || end === undefined || overlay === undefined) return undefined;
+    return { v: PROTOCOL_VERSION, type: 'replay-reload', id: head.id, payload: { targetOrigin, parts, url, protocol, end, overlay } };
   }
   if (head.type !== 'set-config' && head.type !== 'record' && head.type !== 'replay-arm' && head.type !== 'replay-clear') {
     return check.fail(`${path}.type`, 'is not a message of this direction');

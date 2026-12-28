@@ -199,7 +199,7 @@ export function RecordView({ controls, onItsWay, empty, recording, rows, armedUr
           {recording ? 'Recording. Use the app, then click Stop recording. ' : null}
           {armedUrl ? (
             <strong>
-              Ready to play. Now start a new session in your app, with no reload: the next session to {visible(armedUrl)} gets the recording. A session that is already open stays live.
+              Ready to play. The next session to {visible(armedUrl)} gets the recording, so start a new one in your app. If the app connects by itself, use Close live session or Reload and play, at the top. A reload by hand drops the recording.
             </strong>
           ) : null}
           {startedUrl && !armedUrl && !endedUrl ? (
