@@ -17,6 +17,8 @@ import { createDatagramFramer, readSubgroupStart, type ObjectFramer, type Object
 import { controlName, createIetfTracker, type IetfTracker } from './moqt/control';
 import { createSetupReader, versionFromOffer, versionFromProtocol, type MoqtVersion } from './moqt/version';
 import { createRecorder, type Recording, type StreamGroup } from './recorder';
+import type { ReplayMarker } from '../shared/replay-marker';
+import { createLateReplay, type LateReplay } from './late-replay';
 import { createReplaySession, type ReplaySession } from './replay';
 import { createPipeline, createStats, type ChunkContext, type Pipeline, type PipelineResult, type Stats } from './pipeline';
 import { captureStack, stackText } from './call-stack';
@@ -24,6 +26,8 @@ import { readConnectionStats } from './connection-stats';
 import { proxyPlatform } from './proxy';
 
 const TAG = '[Sluice]';
+/** How long a session waits for a recording after a reload. A long one comes in many parts. */
+const EXPECT_MS = 20_000;
 
 export interface SessionInfo {
   id: number;
@@ -65,6 +69,8 @@ export interface Runtime {
   /** The next session to this URL plays the file, with no server. Null clears it. */
   /** Null stops: it also ends the sessions that play now, so the app can go live. */
   armReplay(trace: TraceFile | null, options?: { end: ReplayEnd; overlay: boolean }): void;
+  /** The worker sent all it had for this page: a session that waits for a recording gets none (ADR-68). */
+  replayMissing?(): void;
   /** Null if the app got it. */
   inject(sessionId: number, kind: InjectKind, data: Uint8Array<ArrayBuffer>): InjectFailure | null;
   /** False if there is no such session or stream. */
@@ -100,6 +106,8 @@ interface InstallOptions {
   config?: RuntimeConfig;
   events?: Partial<RuntimeEvents>;
   gate?: () => Promise<void>;
+  /** A recording that is on its way since the reload: a session to its place waits for it (ADR-68). */
+  expected?: ReplayMarker | null;
   random?: () => number;
   log?: (message: string) => void;
   /** In a worker with a blob: base URL, a relative session URL must use the URL of the real script. */
@@ -139,6 +147,7 @@ interface Session extends SessionInfo {
   timeline?: ReturnType<typeof setTimeout>[];
 }
 
+type PlayingSession = ReplaySession | LateReplay;
 type Scope = { WebTransport?: typeof WebTransport };
 
 export function install(scope: Scope = globalThis as Scope, options: InstallOptions = {}): Runtime | null {
@@ -175,11 +184,27 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
   const nowMs = performance.now.bind(performance);
   const recorder = createRecorder(nowMs);
   let armed: { trace: TraceFile; end: ReplayEnd; overlay: boolean; played: boolean } | null = null;
-  const playingNow = new Set<ReplaySession>();
+  let expected = options.expected ?? null;
+  /** Sessions that wait for the expected recording. */
+  const lateReplays = new Set<LateReplay>();
+  const giveUpExpected = (): void => {
+    expected = null;
+    for (const late of lateReplays) late.fail();
+    lateReplays.clear();
+  };
+  if (expected) nativeSetTimeout(giveUpExpected, EXPECT_MS);
+  /** A session takes the armed recording. */
+  const takeArmed = (plan: NonNullable<typeof armed>): void => {
+    const first = !plan.played;
+    plan.played = true;
+    if (plan.end === 'live') armed = null;
+    if (first) emit((events) => events.replayStarted?.(plan.trace.url));
+  };
+  const playingNow = new Set<PlayingSession>();
   /** One box on the page for all replays, so a new session of the app does not add a second box. */
   let pageOverlay: Overlay | null = null;
   /** The newest replay session: only it writes to the box. */
-  let latest: ReplaySession | null = null;
+  let latest: PlayingSession | null = null;
   const holds = createHoldQueue({
     announce: (chunk) => emitHold((events) => events.hold?.(chunk)),
     ended: (holdId, outcome) => emitHold((events) => events.holdEnd?.(holdId, outcome)),
@@ -602,7 +627,7 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
     #datagrams?: WebTransportDatagramDuplexStream;
     #uni?: ReadableStream;
     #bidi?: ReadableStream;
-    #replay?: ReplaySession;
+    #replay?: PlayingSession;
     #overlay?: Overlay | null;
 
     // Rest arguments: with no arguments the native constructor throws its own TypeError.
@@ -624,33 +649,43 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
       // A port with no server: this class needs a native object, and a replay must not reach the real server.
       const plan = armed && sameUrl(url, armed.trace.url) ? armed : null;
       // With `hold`, a new session (the user starts the player again) plays the recording from the start, and holds at the end again.
-      const playing = plan ? plan.trace : null;
+      const late = !plan && expected && sameUrl(url, expected.url) ? expected : null;
+      const playing = plan ?? late;
       super(...(playing ? (['https://127.0.0.1:9/'] as [string]) : args));
       // Another tool can patch WebTransport before Sluice, with a function that returns a native object. This object then has
       // the native prototype, so the getters and methods of this class never run: a session with no streams.
       const prototype = new.target.prototype as object;
       if (Object.getPrototypeOf(this) !== prototype) Object.setPrototypeOf(this, prototype);
-      if (playing && plan) {
-        const first = !plan.played;
-        plan.played = true;
-        if (plan.end === 'live') armed = null;
+      if (playing) {
         super.ready.catch(() => undefined);
         super.closed.catch(() => undefined);
-        if (plan.overlay && !pageOverlay && typeof document !== 'undefined') pageOverlay = createOverlay(document, nativeSetTimeout);
-        const overlay = plan.overlay ? pageOverlay : null;
+        if (playing.overlay && !pageOverlay && typeof document !== 'undefined') pageOverlay = createOverlay(document, nativeSetTimeout);
+        const overlay = playing.overlay ? pageOverlay : null;
         overlay?.reset();
         let progressTimer: ReturnType<typeof setTimeout> | null = null;
-        const replay = createReplaySession(playing, {
-          setTimeout: nativeSetTimeout,
-          clearTimeout: nativeClearTimeout,
-          now: nowMs,
-          onEnd: () => {
-            emit((events) => events.replayEnded?.(playing.url));
-            const { totalMs } = replay.progress();
-            if (latest === replay) overlay?.progress(totalMs, totalMs, true);
-          },
-        });
-        playingNow.add(replay);
+        const begin = (trace: TraceFile): ReplaySession =>
+          createReplaySession(trace, {
+            setTimeout: nativeSetTimeout,
+            clearTimeout: nativeClearTimeout,
+            now: nowMs,
+            onEnd: () => {
+              emit((events) => events.replayEnded?.(trace.url));
+              const { totalMs } = replay.progress();
+              if (latest === replay) overlay?.progress(totalMs, totalMs, true);
+            },
+          });
+        let replay: PlayingSession;
+        if (plan) {
+          replay = begin(plan.trace);
+          playingNow.add(replay);
+        } else {
+          const waits = createLateReplay((trace) => {
+            playingNow.add(waits);
+            return begin(trace);
+          });
+          lateReplays.add(waits);
+          replay = waits;
+        }
         latest = replay;
         this.#replay = replay;
         this.#overlay = overlay;
@@ -664,14 +699,15 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
           };
           tick();
         }
-        replay.closed.then(() => {
+        const gone = (): void => {
           playingNow.delete(replay);
           if (progressTimer !== null) nativeClearTimeout(progressTimer);
           if (playingNow.size === 0 && pageOverlay) {
             pageOverlay.remove();
             pageOverlay = null;
           }
-        }, () => undefined);
+        };
+        replay.closed.then(gone, gone);
         // On this instance only, so a live session has no more members than before (invariant 1).
         const own = (name: string, value: unknown): void => void Object.defineProperty(this, name, { value, configurable: true });
         own('ready', replay.ready);
@@ -679,12 +715,12 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
         own('draining', replay.draining);
         own('close', (info?: WebTransportCloseInfo) => replay.close(info));
         own('createUnidirectionalStream', () => Promise.resolve(replay.createUnidirectionalStream()));
-        own('protocol', playing.protocol ?? '');
+        own('protocol', (plan ? plan.trace.protocol : late?.protocol) ?? '');
         // A player asks for numbers about the connection. The native object has failed, so it would throw.
         own('getStats', () => Promise.resolve({ timestamp: nowMs(), bytesSent: 0, packetsSent: 0, packetsLost: 0, smoothedRtt: 0, rttVariation: 0, minRtt: 0, numOutgoingStreamsCreated: 0, numIncomingStreamsCreated: 0, estimatedSendRate: null }));
         // Another tool that patched WebTransport first can leave its own method here. It calls the native object, which goes nowhere in a replay.
         Reflect.deleteProperty(this, 'createBidirectionalStream');
-        if (first) emit((events) => events.replayStarted?.(playing.url));
+        if (plan) takeArmed(plan);
       }
       const session: Session = { id: ++sessionSeq, url, createdAt: Date.now(), budget: new DelayBudget(), startedAt: nowMs(), ...(this.#replay ? { replaying: true } : {}) };
       this.#session = session;
@@ -699,7 +735,8 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
       const box = this.#overlay;
       if (box) {
         overlays.set(session.id, box);
-        this.#replay?.closed.then(() => overlays.delete(session.id), () => undefined);
+        const forget = (): void => void overlays.delete(session.id);
+        this.#replay?.closed.then(forget, forget);
       }
       // That tool can also put its own method on the object, which hides the method of this class. Keep it in the path of the data.
       const foreignUni = playing ? undefined : (Object.getOwnPropertyDescriptor(this, 'createUnidirectionalStream')?.value as unknown);
@@ -836,7 +873,7 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
       streamOptions?: WebTransportSendStreamOptions,
     ): Promise<WebTransportBidirectionalStream> {
       const calls = openCalls(ownMethods.bidi);
-      const stream = this.#replay ? this.#replay.createBidirectionalStream() : await super.createBidirectionalStream(streamOptions);
+      const stream = this.#replay ? await this.#replay.createBidirectionalStream() : await super.createBidirectionalStream(streamOptions);
       return config.enabled && config.wrapLocalBidi ? wrapBidi(stream, this.#session, 'local', calls) : stream;
     }
   }
@@ -879,8 +916,20 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
     stopRecording: () => recorder.stop((sessionId, alias) => sessions.get(sessionId)?.ietf?.nameOf(alias)),
     armReplay(trace, options = { end: 'hold', overlay: true }) {
       armed = trace ? { trace, ...options, played: false } : null;
-      if (!trace) for (const replay of [...playingNow]) replay.close({ closeCode: 0, reason: 'Sluice stopped the replay' });
+      if (!trace) {
+        // A session that waits is not stopped here: this can be a part for a worker, and the part for the page comes next.
+        for (const replay of [...playingNow]) replay.close({ closeCode: 0, reason: 'Sluice stopped the replay' });
+        return;
+      }
+      expected = null;
+      for (const late of lateReplays) {
+        // With `live`, only one session plays.
+        if (!armed) late.fail();
+        else if (late.start(trace)) takeArmed(armed);
+      }
+      lateReplays.clear();
     },
+    replayMissing: giveUpExpected,
     inject(sessionId, kind, data) {
       const session = sessions.get(sessionId);
       if (!session) return 'no-session';

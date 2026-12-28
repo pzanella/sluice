@@ -13,6 +13,8 @@ video and audio decoders. It does this to show them in the DevTools panel and to
 
 - Traffic and counts go from the page to the DevTools panel of the same tab, only while the panel is open.
 - Rules and settings are saved in the storage of the extension, on your device.
+- **Reload and play** leaves a short note in the `sessionStorage` of the page: the address of the recording with no query, its
+  protocol and the replay options. The new page removes it when it starts. The recording itself is never saved there.
 - A recording, a report or a scenario becomes a file only when you click **Save** (or **Export .moqtrace**). The file stays on
   your device unless you share it. A session URL in a file has no query, so a token there is not saved. A `.moqtrace` file keeps
   only the host and port of the URL.

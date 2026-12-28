@@ -103,8 +103,14 @@ if (root) {
       onConnection={(session, action) =>
         connection.send({ v: 1, type: 'connection', id: ++requestId, payload: { documentId: session.documentId, sessionId: session.sessionId, workerId: session.workerId, action } })
       }
-      onArm={(parts, { end, overlay }) => {
+      onArm={(parts, { end, overlay }, reloadOrigin) => {
         const group = ++requestId;
+        const first = parts[0]?.trace;
+        if (reloadOrigin && first) {
+          const count = parts.reduce((sum, { trace }) => sum + Math.max(1, Math.ceil(trace.events.length / TRACE_PART_EVENTS)), 0);
+          const payload = { targetOrigin: reloadOrigin, parts: count, url: first.url, protocol: first.protocol ?? '', end, overlay };
+          if (!connection.send({ v: 1, type: 'replay-reload', id: ++requestId, payload })) return false;
+        }
         for (const { trace, worker } of parts) {
           const { url, protocol, offered, close, events } = trace;
           const replayId = ++requestId;

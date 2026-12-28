@@ -46,6 +46,7 @@ const captureOf = (p: TestPort): unknown => (p.posted.at(-1) as { payload: { tra
 
 function setup() {
   const wakeTab = vi.fn<(tabId: number) => void>();
+  const reloadToPlay = vi.fn();
   let time = 0;
   const saved = new Map<string, RuntimeConfig>();
   let saveError: string | null = null;
@@ -53,6 +54,7 @@ function setup() {
     extensionId: EXT,
     panelUrl: PANEL_URL,
     wakeTab,
+    reloadToPlay,
     now: () => time,
     isGranted: (_origin, done) => done(true),
     loadConfig: (origin, done) => done(saved.get(origin) ?? null),
@@ -61,7 +63,7 @@ function setup() {
       done(saveError);
     },
   });
-  return { router, wakeTab, saved, failSaves: (error: string) => void (saveError = error), advance: (ms: number) => void (time += ms) };
+  return { router, wakeTab, reloadToPlay, saved, failSaves: (error: string) => void (saveError = error), advance: (ms: number) => void (time += ms) };
 }
 
 describe('router', () => {
@@ -242,7 +244,7 @@ describe('router', () => {
     const router = createRouter({
       extensionId: EXT,
       panelUrl: PANEL_URL,
-      wakeTab: () => undefined,
+      wakeTab: () => undefined, reloadToPlay: () => undefined,
       now: () => 0,
       loadConfig: (_origin, done) => {
         finish = done;
@@ -263,7 +265,7 @@ describe('router', () => {
     const router = createRouter({
       extensionId: EXT,
       panelUrl: PANEL_URL,
-      wakeTab: () => undefined,
+      wakeTab: () => undefined, reloadToPlay: () => undefined,
       now: () => 0,
       loadConfig: (_origin, done) => {
         finish = done;
@@ -457,5 +459,77 @@ describe('router', () => {
     const top = frame({ documentId: 't', frameId: 0 });
     router.connect(top);
     expect(top.posted.some((m) => (m as { type: string }).type === 'replay-arm')).toBe(true);
+  });
+
+  describe('reload and play (ADR-68)', () => {
+    const arm = (id: number, data = btoa('abc')) => ({
+      v: 1,
+      type: 'replay-arm',
+      id,
+      payload: { replayId: 1, url: 'https://r.test/moq', close: null, events: [{ t: 0, kind: 'datagram', streamId: null, origin: 'remote', data, fin: false }], last: id === 2 },
+    });
+    const reload = { v: 1, type: 'replay-reload', id: 9, payload: { targetOrigin: 'https://a.test', parts: 2, url: 'https://r.test/moq', protocol: 'moq-lite-04', end: 'hold', overlay: true } };
+    const types = (p: TestPort) => p.posted.map((m) => (m as { type: string }).type);
+    const start = () => {
+      const kit = setup();
+      const p = panel();
+      const old = frame({ documentId: 'old' });
+      kit.router.connect(p);
+      kit.router.connect(old);
+      p.emit(reload);
+      p.emit(arm(1));
+      expect(kit.reloadToPlay).not.toHaveBeenCalled();
+      return { ...kit, p, old };
+    };
+
+    it('keeps the recording for the next page, before set-capture, and only once', () => {
+      const { router, reloadToPlay, p, old } = start();
+      p.emit(arm(2));
+      expect(reloadToPlay).toHaveBeenCalledExactlyOnceWith(1, 'https://a.test', { url: 'https://r.test/moq', protocol: 'moq-lite-04', end: 'hold', overlay: true });
+      expect(types(old)).not.toContain('replay-arm');
+      old.drop();
+      const next = frame({ documentId: 'next' });
+      router.connect(next);
+      expect(types(next)).toEqual(['replay-arm', 'replay-arm', 'set-capture']);
+      const later = frame({ documentId: 'later' });
+      router.connect(later);
+      expect(types(later)).toEqual(['set-capture']);
+    });
+
+    it('gives nothing to another site, or to a page that comes much later', () => {
+      const one = start();
+      one.p.emit(arm(2));
+      const other = frame({ documentId: 'x', origin: 'https://b.test', url: 'https://b.test/', tab: { id: 1, url: 'https://b.test/' } });
+      one.router.connect(other);
+      expect(types(other)).toEqual(['set-capture']);
+      const two = start();
+      two.p.emit(arm(2));
+      two.advance(61_000);
+      const late = frame({ documentId: 'late' });
+      two.router.connect(late);
+      expect(types(late)).toEqual(['set-capture']);
+    });
+
+    it('is stopped by a clear, and by a panel that goes away', () => {
+      const one = start();
+      one.p.emit({ v: 1, type: 'replay-clear', id: 3, payload: {} });
+      one.p.emit(arm(2));
+      expect(one.reloadToPlay).not.toHaveBeenCalled();
+      const two = start();
+      two.p.emit(arm(2));
+      two.p.drop();
+      const next = frame({ documentId: 'next' });
+      two.router.connect(next);
+      expect(types(next)).toEqual(['set-capture']);
+    });
+
+    it('a page that connects while the parts come takes none of them', () => {
+      const { router, p, reloadToPlay } = start();
+      const early = frame({ documentId: 'early' });
+      router.connect(early);
+      expect(types(early)).toEqual(['set-capture']);
+      p.emit(arm(2));
+      expect(reloadToPlay).toHaveBeenCalledOnce();
+    });
   });
 });

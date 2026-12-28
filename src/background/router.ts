@@ -9,12 +9,17 @@ import {
   type ControlMessage,
   type PanelMessage,
 } from '../shared/protocol';
+import type { ReplayMarker } from '../shared/replay-marker';
 import type { RuntimeConfig } from '../shared/rules';
 
 const MAX_FRAME_PORTS_PER_TAB = 64;
 const CAPTURE_PREVIEW_BYTES = 4096;
 /** Messages to the panels of one tab. 64 frames at 10 batches/s is 640, far above any real page. */
 const MAX_MESSAGES_PER_SECOND = 1000;
+/** A recording that waits for a reload, in base64. The same limit as all recordings of a panel. */
+const MAX_WAITING_CHARS = 64 * 1024 * 1024;
+/** After this, a reload that did not come must not give the recording to a later page. */
+const RELOAD_MS = 60_000;
 
 export interface RouterPort {
   name: string;
@@ -37,6 +42,8 @@ export interface RouterPort {
 interface RouterEnv {
   extensionId: string;
   panelUrl: string;
+  /** Reloads the tab, if it is still on this site. The new page then waits for the recording. */
+  reloadToPlay(tabId: number, targetOrigin: string, marker: ReplayMarker): void;
   /** Asks the frames of a tab to connect, for example after a restart of the worker. */
   wakeTab(tabId: number, force?: boolean): void;
   now(): number;
@@ -77,8 +84,11 @@ export function createRouter(env: RouterEnv): { connect(port: RouterPort): void;
   const budgets = new Map<number, { second: number; count: number }>();
   /** The running recording of a tab. A frame that connects later records too. */
   const recordings = new Map<number, ControlMessage>();
-  /** A recording to play, for a top frame that has no port yet: a frame connects only at its first session. */
-  const waitingArm = new Map<number, unknown[]>();
+  /**
+   * A recording to play, for a top frame that has no port yet: a frame connects only at its first session. `reload`: for the page
+   * after a reload of the tab, once (ADR-68). `partsLeft` is above 0 while the panel still sends it.
+   */
+  const waitingArm = new Map<number, { messages: unknown[]; reload?: { targetOrigin: string; marker: ReplayMarker; partsLeft: number; chars: number; until: number } }>();
 
   /** Per tab, not per frame: a page can make many frames. Checked before parsing, because parsing is the cost. */
   const withinBudget = (tabId: number): boolean => {
@@ -169,9 +179,14 @@ export function createRouter(env: RouterEnv): { connect(port: RouterPort): void;
       if (frame.origin !== null && frame.origin === frame.topOrigin) {
         const recording = recordings.get(tabId);
         if (recording) safePost(port, recording);
-        if (frameId === 0) {
-          for (const message of waitingArm.get(tabId) ?? []) safePost(port, message);
+        const waiting = frameId === 0 ? waitingArm.get(tabId) : undefined;
+        if (waiting && !waiting.reload?.partsLeft) {
           waitingArm.delete(tabId);
+          const { reload } = waiting;
+          // A recording can hold private data of one site: another site, or a page much later, must not get it.
+          if (!reload || (frame.origin === reload.targetOrigin && env.now() <= reload.until)) {
+            for (const message of waiting.messages) safePost(port, message);
+          }
         }
       }
       safePost(port, capture(tabId));
@@ -220,6 +235,22 @@ export function createRouter(env: RouterEnv): { connect(port: RouterPort): void;
         }
         return;
       }
+      if (request.type === 'replay-reload') {
+        const { targetOrigin, parts, ...marker } = request.payload;
+        waitingArm.set(tabId, { messages: [], reload: { targetOrigin, marker, partsLeft: parts, chars: 0, until: 0 } });
+        return;
+      }
+      const kept = waitingArm.get(tabId);
+      if (request.type === 'replay-arm' && kept?.reload?.partsLeft) {
+        const { reload } = kept;
+        for (const event of request.payload.events) reload.chars += (event.data?.length ?? 0) + (event.sent?.length ?? 0);
+        if (reload.chars <= MAX_WAITING_CHARS) kept.messages.push(request);
+        if (--reload.partsLeft > 0) return;
+        if (reload.chars > MAX_WAITING_CHARS) return void waitingArm.delete(tabId);
+        reload.until = env.now() + RELOAD_MS;
+        env.reloadToPlay(tabId, reload.targetOrigin, reload.marker);
+        return;
+      }
       if (request.type === 'record' || request.type === 'replay-arm' || request.type === 'replay-clear') {
         if (request.type === 'record') {
           if (request.payload.on) recordings.set(tabId, request);
@@ -234,9 +265,10 @@ export function createRouter(env: RouterEnv): { connect(port: RouterPort): void;
           if (request.type === 'record' || frame.frameId === 0) safePost(frame.port, request);
         }
         if (request.type === 'replay-arm' && !hasTop) {
-          const list = waitingArm.get(tabId) ?? [];
-          waitingArm.set(tabId, list);
-          list.push(request);
+          // A new Play takes the place of one that waits for a reload.
+          const waiting = kept && !kept.reload ? kept : { messages: [] };
+          waitingArm.set(tabId, waiting);
+          waiting.messages.push(request);
         }
         // These must reach a page that has no session yet.
         if (request.type !== 'replay-clear' && !hasTop) env.wakeTab(tabId, true);

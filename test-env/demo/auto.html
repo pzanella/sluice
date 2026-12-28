@@ -1,0 +1,24 @@
+<!doctype html>
+<title>A player that starts by itself</title>
+<!-- For the replay tests: the first script opens a session, before anything else can run. A test puts the settings in localStorage
+  first, because reading /config.json takes time. `again`: it connects again when its session closes. -->
+<script>
+  window.got = [];
+  const { wtPort, certHash, again } = JSON.parse(localStorage.getItem('auto'));
+  const hash = Uint8Array.from(certHash.match(/../g), (byte) => parseInt(byte, 16));
+  const start = () => {
+    const mine = [];
+    window.got.push(mine);
+    const transport = new WebTransport(`https://localhost:${wtPort}/push`, { serverCertificateHashes: [{ algorithm: 'sha-256', value: hash }] });
+    const reader = transport.datagrams.readable.getReader();
+    (async () => {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) return;
+        mine.push(new TextDecoder().decode(value));
+      }
+    })().catch(() => undefined);
+    transport.closed.catch(() => undefined).then(() => again && start());
+  };
+  start();
+</script>

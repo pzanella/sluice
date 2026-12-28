@@ -240,3 +240,9 @@ has no code of the app. The writer that the app gets from a wrapped stream has i
 runs the native one; the sink finds them again by the chunk, in order. This runs only while a panel is open, only on bidi streams
 of a MoQ session, and the text of a stack is made only for a chunk where a control message ends. The page can change how stacks
 are made: Sluice does not touch that, and shows no stack when it is not text. The panel opens only `http`, `https` and `blob` files.
+
+**ADR-68 — Reload and play leaves a note for the next page.** A player can open its session in the first script of a page, before any
+message can reach it, and a constructor cannot wait. So the bridge writes a small note in `sessionStorage` (place, protocol and
+replay options, no recording) and reloads; the page script reads it once at `document_start`, and a session to that place becomes a
+replay that starts when the recording arrives. The service worker keeps the recording for that one reload: only for the same site,
+for 60 s, up to 64 MiB, and only while the panel is open. If it does not come, the session fails and never goes to the real server.

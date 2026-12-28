@@ -205,8 +205,9 @@ export function createChannel(nonce: string, env: ChannelEnv, inWorker = false):
       const { value } = parsed;
       if (value.type === 'set-capture') {
         setCapture(value.payload.traffic, value.payload.previewBytes);
-        // The worker sends this after any saved rules, so the rules are in place now.
+        // The worker sends this after any saved rules and a recording to play, so they are in place now.
         openGate();
+        runtime?.replayMissing?.();
       }
       else if (value.type === 'set-config') runtime?.setConfig(value.payload.config);
       else if (value.type === 'record') {

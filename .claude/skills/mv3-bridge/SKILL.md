@@ -14,6 +14,8 @@ SW ⇄ (`connect`, name `panel:<tabId>`) ⇄ PANEL
 - A frame connects only when it sends its first valid message. Commands to MAIN are `set-config`, `set-capture` and `hold-resolve`.
 - Capture: with no panel open for the tab, MAIN sends only session open and close, never payload bytes.
 - `set-config` names `targetOrigin`. It goes only to frames with that origin, in a tab with that origin. Others get none.
+- Reload and play: the panel sends `replay-reload` and then its `replay-arm` parts. The worker keeps the parts, and sends
+  `reload-to-play` to the bridge of the top frame, which writes the note in `sessionStorage` and reloads (ADR-68).
 - Every message: `{ v: 1, type, id, payload }`, validated with the schema in `src/shared/protocol.ts`.
 - Binary payloads: base64 strings. Chrome ports use JSON, so an `ArrayBuffer` does not survive (docs checked 2026-11-04).
 - MAIN sends each message as a JSON string. ISOLATED checks the string length before it parses, reads `event.detail`

@@ -7,6 +7,9 @@ All notable changes to this project are written here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Record** has two buttons while a replay waits, for players that connect by themselves. **Close live session** closes the open
+  session, so a player that connects again gets the recording. **Reload and play** reloads the page, and its first session gets the
+  recording, also when it opens at page load (#30).
 - Key frames of AV1 and VP9 video are found too, from the codec in the catalog: in Tracks, the Monitor, recordings and rules on
   key frames (#10).
 - Messages has a **Source** tab: which code of the app sent a MoQ control message, and which code opened its stream. A click on
