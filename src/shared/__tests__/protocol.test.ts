@@ -333,6 +333,14 @@ describe('connection messages (ADR-41)', () => {
     expect(parsePanelRequest({ ...request, payload: { ...request.payload, action: { type: 'explode' } } }).ok).toBe(false);
   });
 
+  it('connection stats pass with any part of the numbers, and fail with anything else', () => {
+    const message = (stats: object): object => ({ v: 1, type: 'connection-stats', id: 1, payload: { sessionId: 1, stats, at: 5 } });
+    const full = message({ smoothedRttMs: 1.5, sendRateBps: 3e8, packetsLost: 0 });
+    expect(parseRuntimeMessage(full)).toEqual({ ok: true, value: full });
+    expect(parseRuntimeMessage(message({})).ok).toBe(true);
+    for (const bad of [{ smoothedRttMs: '1' }, { packetsLost: -1 }, { other: 1 }, { sendRateBps: null }]) expect(parseRuntimeMessage(message(bad)).ok).toBe(false);
+  });
+
   it('a stream end passes, and one with another side, way or code fails', () => {
     const message = { v: 1, type: 'stream-end', id: 1, payload: { sessionId: 1, streamId: 2, by: 'server', how: 'reset', code: 13, at: 5 } };
     expect(parseRuntimeMessage(message)).toEqual({ ok: true, value: message });

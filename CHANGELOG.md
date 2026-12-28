@@ -7,6 +7,9 @@ All notable changes to this project are written here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Monitor** shows the numbers of the browser about each connection, once a second: round-trip time with a chart, packets
+  lost, estimated send rate, and datagrams lost or dropped. The HTML report has them too. They need a browser with
+  `WebTransport.getStats()`: Chrome 159 has it only behind a flag, and the Monitor says so when it is not there (#8).
 - **Monitor** has a **Subscriptions** table for each live MoQ session: each subscription with its state (waiting, accepted,
   refused, done), the time to its answer, its updates, and the error or how it ended. IETF MoQT drafts 7 to 23 and moq-lite 3
   to 6. The HTML report has it too (#7).

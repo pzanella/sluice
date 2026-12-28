@@ -311,6 +311,32 @@ test.describe('inject', () => {
     await expect(panel.locator('.events')).toContainText('the session closed');
   });
 
+  test('Monitor says when the browser has no connection stats', async ({ page, worker, extensionId }) => {
+    await openDemo(page);
+    // A browser that ships getStats passes this by: the test below covers it.
+    test.skip(await page.evaluate(() => 'getStats' in WebTransport.prototype), 'this browser has getStats');
+    const panel = await openPanel(page, worker, extensionId);
+    await page.evaluate(() => window.__demo.startMoq());
+    await panel.getByRole('tab', { name: 'Monitor' }).click();
+    await expect(panel.locator('.monitor-session')).toContainText('this browser does not give them', { timeout: 10_000 });
+  });
+
+  test.describe('with getStats in the browser', () => {
+    test.use({ browserArgs: ['--enable-blink-features=WebTransportStats'] });
+
+    test('Monitor shows the round-trip time and the send rate of the connection', async ({ page, worker, extensionId }) => {
+      await openDemo(page);
+      const panel = await openPanel(page, worker, extensionId);
+      await page.evaluate(() => window.__demo.startMoq());
+      await panel.getByRole('tab', { name: 'Monitor' }).click();
+      const connection = panel.getByRole('region', { name: 'Connection' });
+      await expect(connection).toContainText(/RTT\s*[\d.]+ ms/, { timeout: 10_000 });
+      await expect(connection).toContainText(/Send rate\s*[\d.]+ [Mk]bit\/s/);
+      // Two answers or more make a chart.
+      await expect(connection.getByRole('img')).toBeVisible();
+    });
+  });
+
   test('a rule closes the session when a frame matches', async ({ page, worker, extensionId }) => {
     await openDemo(page);
     const panel = await openPanel(page, worker, extensionId);

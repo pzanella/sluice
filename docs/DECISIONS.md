@@ -227,3 +227,8 @@ in the page and checked again by the panel with the same limits, and they are re
 stream can be the only sign of a refusal or a cancel, so the page also tells which side ended a request stream, and how, while a
 panel is open. Ends arrive before the batch with their messages, so each row keeps facts with their times and the state comes
 from them. On IETF drafts a normal end of the side of the app is not an end: it only means no more updates.
+
+**ADR-66 — Connection stats are what the browser gives, and no more.** The page asks the native `getStats()` of each open session
+once a second, only while a panel is open and one call at a time, and sends the numbers that are there. Browsers give different
+fields, and Chrome 159 has the method only behind a flag, so a missing number is left out and a missing method is said in the
+Monitor. Sluice does not estimate a round-trip time of its own: it would measure the app and the rules, not the network.

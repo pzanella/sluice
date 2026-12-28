@@ -12,6 +12,8 @@ export interface Options {
   withExtension: boolean;
   /** Use the build with the demo origin granted. False = the real build, with no site turned on. */
   granted: boolean;
+  /** More switches for Chromium. */
+  browserArgs: string[];
 }
 
 interface Fixtures {
@@ -23,13 +25,14 @@ interface Fixtures {
 export const test = base.extend<Options & Fixtures>({
   withExtension: [true, { option: true }],
   granted: [true, { option: true }],
+  browserArgs: [[], { option: true }],
   // Extensions need a persistent context. Playwright's Chromium still accepts --load-extension.
-  context: async ({ withExtension, granted }, use) => {
+  context: async ({ withExtension, granted, browserArgs }, use) => {
     const extensionPath = granted ? buildPath.granted : buildPath.real;
     const context = await chromium.launchPersistentContext('', {
       channel: 'chromium',
       headless: !process.env.SLUICE_HEADED,
-      args: withExtension ? [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`] : [],
+      args: [...(withExtension ? [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`] : []), ...browserArgs],
     });
     // Registration runs in the worker after install: a page opened before it would not be patched.
     if (withExtension) {

@@ -2,11 +2,10 @@
 
 Current version: **v0.10.0**. Tags follow SemVer (ADR-53). For what each version brought, see [CHANGELOG.md](../CHANGELOG.md).
 
-**Next step:** show connection stats in the Monitor (#8), the next item of the [v1.0 milestone](https://github.com/pzanella/sluice/milestone/1).
+**Next step:** show where an outgoing message comes from (#9), the next item of the [v1.0 milestone](https://github.com/pzanella/sluice/milestone/1).
 
 ## v1.0: read the whole protocol
 
-- Show connection stats in the Monitor (#8)
 - Show where an outgoing message comes from (#9)
 - Find key frames in AV1 and VP9 (#10)
 

@@ -36,7 +36,24 @@ interface SessionOpen {
   createdAt: number;
   /** A replay of a recording, not the real connection. */
   replay?: true;
+  /** The browser has no `getStats()` for a session, so no `connection-stats` will come. */
+  noStats?: true;
 }
+
+/** What the browser says about a connection. A number that it does not give is not here. Rates in bits per second. */
+export interface ConnectionStats {
+  smoothedRttMs?: number;
+  minRttMs?: number;
+  rttVariationMs?: number;
+  packetsLost?: number;
+  /** An estimate for what the browser sends, not for what it gets. */
+  sendRateBps?: number;
+  /** Sent by the app, and lost. */
+  datagramsLost?: number;
+  /** They came, and the app did not read them in time. */
+  datagramsDropped?: number;
+}
+const CONNECTION_STATS = ['smoothedRttMs', 'minRttMs', 'rttVariationMs', 'packetsLost', 'sendRateBps', 'datagramsLost', 'datagramsDropped'] as const;
 
 interface SessionClosed {
   sessionId: number;
@@ -264,6 +281,8 @@ export type RuntimeReport =
   /** `draft` null: the final version. */
   | Envelope<'moq-catalog', { sessionId: number; broadcast: string; json: string }>
   | Envelope<'moq-track-name', { sessionId: number; alias: number; name: string }>
+  /** Once a second for each open session, where the browser has the numbers (ADR-66). */
+  | Envelope<'connection-stats', { sessionId: number; stats: ConnectionStats; at: number }>
   | Envelope<'stream-end', StreamEnd & { sessionId: number }>
   /** A rule or the panel stalled, closed or reset something (ADR-41). */
   | Envelope<'connection-event', { sessionId: number; action: ConnectionAction; streamId: number | null; at: number }>
@@ -355,14 +374,15 @@ function httpsUrl(check: Check, value: unknown, path: string): string | undefine
 }
 
 function sessionOpen(check: Check, value: unknown, path: string): SessionOpen | undefined {
-  const raw = check.object(value, path, ['sessionId', 'url', 'createdAt', 'replay']);
+  const raw = check.object(value, path, ['sessionId', 'url', 'createdAt', 'replay', 'noStats']);
   if (!raw) return undefined;
+  if (raw.noStats !== undefined && raw.noStats !== true) check.fail(`${path}.noStats`, 'must be true');
   if (raw.replay !== undefined && raw.replay !== true) check.fail(`${path}.replay`, 'must be true');
   const out = {
     sessionId: check.integer(raw.sessionId, `${path}.sessionId`),
     url: httpsUrl(check, raw.url, `${path}.url`),
     createdAt: check.number(raw.createdAt, `${path}.createdAt`, MAX_TIME),
-    ...(raw.replay === true ? { replay: true } : {}),
+    ...(raw.replay === true ? { replay: true } : {}), ...(raw.noStats === true ? { noStats: true } : {}),
   };
   return check.errors.length > 0 ? undefined : (out as SessionOpen);
 }
@@ -784,6 +804,21 @@ function runtimeReport(check: Check, value: unknown, path: string): RuntimeRepor
       return sessionId === undefined || action === undefined || streamId === undefined || time === undefined
         ? undefined
         : { v, type: head.type, id, payload: { sessionId, action, streamId, at: time } };
+    }
+    case 'connection-stats': {
+      const raw = check.object(head.payload, at, ['sessionId', 'stats', 'at']);
+      const values = raw && check.object(raw.stats, `${at}.stats`, [...CONNECTION_STATS]);
+      if (!raw || !values) return undefined;
+      const sessionId = check.integer(raw.sessionId, `${at}.sessionId`);
+      const time = check.number(raw.at, `${at}.at`, MAX_TIME);
+      const stats: ConnectionStats = {};
+      for (const key of CONNECTION_STATS) {
+        if (values[key] === undefined) continue;
+        const value = check.number(values[key], `${at}.stats.${key}`, Number.MAX_SAFE_INTEGER);
+        if (value === undefined) return undefined;
+        stats[key] = value;
+      }
+      return sessionId === undefined || time === undefined ? undefined : { v, type: head.type, id, payload: { sessionId, stats, at: time } };
     }
     case 'stream-end': {
       const raw = check.object(head.payload, at, ['sessionId', 'streamId', 'by', 'how', 'code', 'at']);
