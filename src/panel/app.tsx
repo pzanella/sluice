@@ -418,7 +418,7 @@ export function App({ connected, origin, site, onSave, onResolve, onInject, onRe
                 <Sidebar scope={scope} onScope={setScope} sessions={shown} hidden={choice === 'open' ? store.sessions.size - shown.length : 0} onShowAll={() => setChoice('all')} />
                 <div class="content">
                   <MessageList rows={rows} selected={selected} onSelect={setSelected} />
-                  <Detail row={selectedRow} />
+                  <Detail row={selectedRow} openedBy={selectedRow && selectedRow.item.streamId !== null ? store.sessions.get(selectedRow.sessionKey)?.streams.get(selectedRow.item.streamId)?.stack : undefined} />
                 </div>
               </div>
             )}

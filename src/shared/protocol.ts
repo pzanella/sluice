@@ -18,6 +18,8 @@ export const PROTOCOL_LIMITS = {
   /** Same as the limit of rules. */
   ruleHits: 256,
   ruleId: 128,
+  /** Characters of one call stack. */
+  stack: 3072,
   /** Length of one message as a JSON string: a full batch of the largest previews, plus its fields. */
   messageChars: 5 * 1024 * 1024,
 } as const;
@@ -69,6 +71,8 @@ interface StreamOpen {
   kind: 'uni' | 'bidi';
   origin: 'remote' | 'local';
   at: number;
+  /** The calls of the app that opened it, one on each line (ADR-67). */
+  stack?: string;
 }
 
 /** One side of a request stream of a MoQ session ended. `reset`: an abort, a cancel or an error, not a normal end. */
@@ -135,6 +139,8 @@ export interface TrafficItem {
   moqt?: { trackAlias: number; fetch?: number; group: number; subgroup: number | null; object: number; track?: string; key?: boolean; mediaUs?: number };
   /** MoQ control messages that ended in this chunk, in order. */
   control?: MoqControl[];
+  /** The calls of the app that wrote it, one on each line. Only with `control` (ADR-67). */
+  stack?: string;
   delayMs: number;
   /** Base64 of the first bytes of the chunk. */
   preview: string;
@@ -400,7 +406,7 @@ function sessionClosed(check: Check, value: unknown, path: string): SessionClose
 }
 
 function streamOpen(check: Check, value: unknown, path: string): StreamOpen | undefined {
-  const raw = check.object(value, path, ['sessionId', 'streamId', 'kind', 'origin', 'at']);
+  const raw = check.object(value, path, ['sessionId', 'streamId', 'kind', 'origin', 'at', 'stack']);
   if (!raw) return undefined;
   const out = {
     sessionId: check.integer(raw.sessionId, `${path}.sessionId`),
@@ -408,13 +414,14 @@ function streamOpen(check: Check, value: unknown, path: string): StreamOpen | un
     kind: check.oneOf(raw.kind, `${path}.kind`, ['uni', 'bidi'] as const),
     origin: check.oneOf(raw.origin, `${path}.origin`, ['remote', 'local'] as const),
     at: check.number(raw.at, `${path}.at`, MAX_TIME),
+    ...(raw.stack === undefined ? {} : { stack: check.string(raw.stack, `${path}.stack`, PROTOCOL_LIMITS.stack) }),
   };
   return check.errors.length > 0 ? undefined : (out as StreamOpen);
 }
 
 function trafficItem(check: Check, value: unknown, path: string): TrafficItem | undefined {
   const raw = check.object(value, path, [
-    'sessionId', 'streamId', 'kind', 'seq', 'byteLength', 'outcome', 'modified', 'injected', 'outgoing', 'moqt', 'control', 'delayMs', 'preview', 'at',
+    'sessionId', 'streamId', 'kind', 'seq', 'byteLength', 'outcome', 'modified', 'injected', 'outgoing', 'moqt', 'control', 'stack', 'delayMs', 'preview', 'at',
   ]);
   if (!raw) return undefined;
   const kind = check.oneOf(raw.kind, `${path}.kind`, TRAFFIC_KINDS);
@@ -451,9 +458,10 @@ function trafficItem(check: Check, value: unknown, path: string): TrafficItem | 
       };
     }
   }
+  const stack = raw.stack === undefined ? undefined : check.string(raw.stack, `${path}.stack`, PROTOCOL_LIMITS.stack);
   const control = raw.control === undefined ? undefined : controls(check, raw.control, `${path}.control`);
   if (check.errors.length > 0) return undefined;
-  return { ...out, ...(raw.injected === true ? { injected: true } : {}), ...(raw.outgoing === true ? { outgoing: true } : {}), ...(moqt ? { moqt } : {}), ...(control ? { control } : {}) } as TrafficItem;
+  return { ...out, ...(raw.injected === true ? { injected: true } : {}), ...(raw.outgoing === true ? { outgoing: true } : {}), ...(moqt ? { moqt } : {}), ...(control ? { control } : {}), ...(stack === undefined ? {} : { stack }) } as TrafficItem;
 }
 
 /** The same limits as `moqControl`, so a page cannot send more than Sluice itself would. */

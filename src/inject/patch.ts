@@ -19,6 +19,7 @@ import { createSetupReader, versionFromOffer, versionFromProtocol, type MoqtVers
 import { createRecorder, type Recording, type StreamGroup } from './recorder';
 import { createReplaySession, type ReplaySession } from './replay';
 import { createPipeline, createStats, type ChunkContext, type Pipeline, type PipelineResult, type Stats } from './pipeline';
+import { captureStack, stackText } from './call-stack';
 import { readConnectionStats } from './connection-stats';
 import { proxyPlatform } from './proxy';
 
@@ -77,7 +78,7 @@ export interface Runtime {
 export interface RuntimeEvents {
   sessionOpen(session: SessionInfo): void;
   sessionClosed(session: SessionInfo, info: WebTransportCloseInfo | null): void;
-  streamOpen(session: SessionInfo, streamId: number, kind: 'uni' | 'bidi', origin: 'remote' | 'local'): void;
+  streamOpen(session: SessionInfo, streamId: number, kind: 'uni' | 'bidi', origin: 'remote' | 'local', stack?: string): void;
   chunk(ctx: ChunkContext, input: Uint8Array<ArrayBuffer>, result: PipelineResult): void;
   hold(chunk: HeldChunk): void;
   holdEnd(holdId: number, outcome: HoldOutcome): void;
@@ -420,6 +421,15 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
         const session = sessions.get(ctx.sessionId);
         if (session && result.connection?.type === 'close-session') closeSession(session, result.connection.closeCode, result.connection.reason);
       },
+      // Only streams that can hold control messages: a stack for each media chunk would cost for nothing.
+      ...(meta.kind === 'bidi'
+        ? {
+            traceWrites: () => {
+              const session = objectView ? sessions.get(meta.sessionId) : undefined;
+              return !!(session?.lite || session?.ietf);
+            },
+          }
+        : {}),
       // Before the delay of a rule, so the row of the chunk can say what it holds.
       decode: (data) => {
         const session = sessions.get(meta.sessionId);
@@ -449,11 +459,14 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
       },
     });
 
-  const newStreamId = (kind: 'uni' | 'bidi', origin: string, session: Session): number => {
+  /** The calls of the app that open a stream, while a panel looks. `above`: the method that the app called. */
+  const openCalls = (above: unknown): object | undefined => (objectView ? captureStack(above) : undefined);
+
+  const newStreamId = (kind: 'uni' | 'bidi', origin: string, session: Session, calls?: object): number => {
     const id = ++streamSeq;
     stats[kind].streams++;
     if (config.log.session) log(`sess=${session.id} new ${kind} stream #${id} (${origin})`);
-    emit((events) => events.streamOpen?.(session, id, kind, origin === 'local' ? 'local' : 'remote'));
+    emit((events) => events.streamOpen?.(session, id, kind, origin === 'local' ? 'local' : 'remote', stackText(calls)));
     return id;
   };
 
@@ -467,9 +480,10 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
     stream: WebTransportBidirectionalStream,
     session: Session,
     origin: 'remote' | 'local',
+    calls?: object,
   ): WebTransportBidirectionalStream => {
     if (!config.enabled) return stream;
-    const streamId = newStreamId('bidi', origin, session);
+    const streamId = newStreamId('bidi', origin, session, calls);
     // So a replay gives the app its streams in the same order, also those with no answer.
     if (origin === 'local' && !session.replaying) recorder.add(session, { kind: 'bidi', streamId, origin, data: null, fin: false });
     if (origin === 'local' && session.firstLocalStream === undefined && !session.moqt) {
@@ -580,6 +594,9 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
     return left > 0 && out.data ? { ...out, delayMs: Math.max(out.delayMs, left) } : out;
   };
 
+  /** The methods below, to leave them out of a call stack. */
+  const ownMethods: { uni?: unknown; bidi?: unknown } = {};
+
   class SluiceWebTransport extends Native {
     #session: Session;
     #datagrams?: WebTransportDatagramDuplexStream;
@@ -688,9 +705,10 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
       const foreignUni = playing ? undefined : (Object.getOwnPropertyDescriptor(this, 'createUnidirectionalStream')?.value as unknown);
       if (typeof foreignUni === 'function') {
         const value = async (...rest: unknown[]): Promise<WritableStream> => {
+          const calls = openCalls(value);
           const stream = (await Reflect.apply(foreignUni, this, rest)) as WritableStream;
           if (!config.enabled) return stream;
-          const streamId = newStreamId('uni', 'local', session);
+          const streamId = newStreamId('uni', 'local', session, calls);
           return wrapSend(stream, { kind: 'uni', origin: 'local', sessionId: session.id, url: session.url, streamId });
         };
         Object.defineProperty(this, 'createUnidirectionalStream', { value, writable: true, configurable: true });
@@ -698,8 +716,9 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
       const foreign = playing ? undefined : (Object.getOwnPropertyDescriptor(this, 'createBidirectionalStream')?.value as unknown);
       if (typeof foreign === 'function') {
         const value = async (...rest: unknown[]): Promise<WebTransportBidirectionalStream> => {
+          const calls = openCalls(value);
           const stream = (await Reflect.apply(foreign, this, rest)) as WebTransportBidirectionalStream;
-          return config.enabled && config.wrapLocalBidi ? wrapBidi(stream, session, 'local') : stream;
+          return config.enabled && config.wrapLocalBidi ? wrapBidi(stream, session, 'local', calls) : stream;
         };
         Object.defineProperty(this, 'createBidirectionalStream', { value, writable: true, configurable: true });
       }
@@ -806,19 +825,25 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
     }
 
     override async createUnidirectionalStream(streamOptions?: WebTransportSendStreamOptions): Promise<WritableStream> {
+      const calls = openCalls(ownMethods.uni);
       const stream = (await super.createUnidirectionalStream(streamOptions)) as WritableStream;
       if (!config.enabled || this.#replay) return stream;
-      const streamId = newStreamId('uni', 'local', this.#session);
+      const streamId = newStreamId('uni', 'local', this.#session, calls);
       return wrapSend(stream, { kind: 'uni', origin: 'local', sessionId: this.#session.id, url: this.#session.url, streamId });
     }
 
     override async createBidirectionalStream(
       streamOptions?: WebTransportSendStreamOptions,
     ): Promise<WebTransportBidirectionalStream> {
+      const calls = openCalls(ownMethods.bidi);
       const stream = this.#replay ? this.#replay.createBidirectionalStream() : await super.createBidirectionalStream(streamOptions);
-      return config.enabled && config.wrapLocalBidi ? wrapBidi(stream, this.#session, 'local') : stream;
+      return config.enabled && config.wrapLocalBidi ? wrapBidi(stream, this.#session, 'local', calls) : stream;
     }
   }
+
+  // Now, before the page can replace them.
+  ownMethods.uni = Object.getOwnPropertyDescriptor(SluiceWebTransport.prototype, 'createUnidirectionalStream')?.value;
+  ownMethods.bidi = Object.getOwnPropertyDescriptor(SluiceWebTransport.prototype, 'createBidirectionalStream')?.value;
 
   // Keep the public name and the argument count. WebTransport.toString() looks native, but
   // Function.prototype.toString.call(WebTransport) still shows this class.

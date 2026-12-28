@@ -341,6 +341,19 @@ describe('connection messages (ADR-41)', () => {
     for (const bad of [{ smoothedRttMs: '1' }, { packetsLost: -1 }, { other: 1 }, { sendRateBps: null }]) expect(parseRuntimeMessage(message(bad)).ok).toBe(false);
   });
 
+  it('a call stack is text with a limit, on a new stream and on a row', () => {
+    const open = (stack: unknown): object => ({ v: 1, type: 'stream-open', id: 1, payload: { sessionId: 1, streamId: 2, kind: 'bidi', origin: 'local', at: 5, stack } });
+    const row = (stack: unknown): object => ({
+      v: 1, type: 'traffic', id: 1,
+      payload: { items: [{ sessionId: 1, streamId: 2, kind: 'bidi', seq: 0, byteLength: 1, outcome: 'passed', modified: false, outgoing: true, control: [{ type: 3, fields: {} }], stack, delayMs: 0, preview: '', at: 5 }] },
+    });
+    for (const make of [open, row]) {
+      expect(parseRuntimeMessage(make('at f (https://a.test/a.js:1:2)'))).toEqual({ ok: true, value: make('at f (https://a.test/a.js:1:2)') });
+      expect(parseRuntimeMessage(make('x'.repeat(PROTOCOL_LIMITS.stack + 1))).ok).toBe(false);
+      expect(parseRuntimeMessage(make(5)).ok).toBe(false);
+    }
+  });
+
   it('a stream end passes, and one with another side, way or code fails', () => {
     const message = { v: 1, type: 'stream-end', id: 1, payload: { sessionId: 1, streamId: 2, by: 'server', how: 'reset', code: 13, at: 5 } };
     expect(parseRuntimeMessage(message)).toEqual({ ok: true, value: message });

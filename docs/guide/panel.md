@@ -55,8 +55,8 @@ A row shows what the **app got**. For a dropped chunk, it shows the original and
 
 ## Detail tabs
 
-Select a row, then pick a tab: **Hex**, **Text**, **JSON**, and **Fields** on a row with a control message. Until you pick
-one, a row with a control message opens in **Fields**, a binary payload in **Hex** and other payloads in **Text**.
+Select a row, then pick a tab: **Hex**, **Text**, **JSON**, **Fields** on a row with a control message, and **Source** on
+a row whose sender is known. Until you pick one, a row with a control message opens in **Fields**, a binary payload in **Hex** and other payloads in **Text**.
 
 - **Hex** shows the bytes.
 - **Text** decodes the bytes as UTF-8.
@@ -64,6 +64,13 @@ one, a row with a control message opens in **Fields**, a binary payload in **Hex
   JSON, it says so.
 - **Fields** shows what the MoQ control messages that end in this chunk say, as a tree: their type, their name and the
   fields that Sluice reads.
+- **Source** shows the code of the app, nearest call first: **Sent from** for a MoQ control message that the app wrote, and
+  **Stream opened from** for any row of a stream that the app opened. Click a line such as `player.js:120:9` to open the file
+  in the Sources panel of DevTools.
+
+  Sluice notes the calls only while the panel is open, so a stream opened before has none. A write with `pipeTo`, or with a
+  writer that the app took from another place than `getWriter()` of the stream, has no **Sent from**. The number of lines
+  is the one of the page (`Error.stackTraceLimit`, 10 by default), and lines and columns are those of the file that the browser runs.
 
 ## Control messages
 

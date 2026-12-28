@@ -11,6 +11,7 @@ interface Row {
   outgoing: boolean;
   bytes: number;
   control: MoqControl[] | undefined;
+  stack: string | undefined;
 }
 
 const text = (word: string): number[] => [word.length, ...new TextEncoder().encode(word)];
@@ -29,14 +30,16 @@ function setup(protocol: string, panel = true) {
   const scope: Scope = {};
   Object.defineProperty(scope, 'WebTransport', { value: kit.Native, writable: true, configurable: true, enumerable: false });
   const rows: Row[] = [];
-  const chunk = (ctx: ChunkContext): void => void rows.push({ outgoing: ctx.outgoing === true, bytes: ctx.data.byteLength, control: ctx.control });
+  const chunk = (ctx: ChunkContext): void => void rows.push({ outgoing: ctx.outgoing === true, bytes: ctx.data.byteLength, control: ctx.control, stack: ctx.stack });
+  const opens: (string | undefined)[] = [];
+  const streamOpen = (_session: unknown, _id: number, _kind: string, _origin: string, stack?: string): void => void opens.push(stack);
   const ends: unknown[][] = [];
   const streamEnd = (_session: unknown, ...end: unknown[]): void => void ends.push(end);
-  const runtime = install(scope, { random: () => 0.5, log: () => undefined, events: { chunk, streamEnd } }) as Runtime;
+  const runtime = install(scope, { random: () => 0.5, log: () => undefined, events: { chunk, streamEnd, streamOpen } }) as Runtime;
   runtime.setObjectView?.(panel);
   const Sluice = scope.WebTransport as typeof WebTransport;
   const session = new Sluice('https://relay.test/moq', { protocols: [protocol] });
-  return { kit, rows, ends, runtime, session };
+  return { kit, rows, ends, opens, runtime, session };
 }
 
 async function open(session: WebTransport) {
@@ -180,5 +183,86 @@ describe('control messages on the rows of the panel', () => {
     const { writer } = await open(session);
     await writer.write(Uint8Array.from(SUBSCRIBE_NAMESPACE));
     expect(rows[0]?.control).toBeUndefined();
+  });
+});
+
+describe('the calls of the app that send (ADR-67)', () => {
+  const body = [3, ...text('live'), ...text('video'), 0];
+  const SUBSCRIBE = Uint8Array.from([2, body.length, ...body]);
+  const first = (stack: string | undefined): string => stack?.split('\n')[0] ?? 'none';
+
+  it('names the function that wrote each control message, also when the writes wait in the queue', async () => {
+    const { rows, opens, session } = setup('moq-lite-04');
+    await session.ready;
+    await settle();
+    const stream = await (function openStream() {
+      return session.createBidirectionalStream();
+    })();
+    const writer = stream.writable.getWriter();
+    // The first write waits for the start of the stream, and the others for the first.
+    const update = Uint8Array.from([5, 1, 0, 0, 0, 0]);
+    const writes = [
+      (function askTrack() {
+        return writer.write(SUBSCRIBE);
+      })(),
+      (function changeTrack() {
+        return writer.write(update);
+      })(),
+      (function changeAgain() {
+        return writer.write(update);
+      })(),
+    ];
+    await Promise.all(writes);
+    expect(first(opens[0])).toMatch(/^at openStream .*control-rows\.test\.ts/);
+    expect(rows.map((row) => first(row.stack).split(' ')[1])).toEqual(['askTrack', 'changeTrack', 'changeAgain']);
+    expect(rows.map((row) => row.stack).join()).not.toContain('src/inject/outgoing.ts');
+    expect(opens[0]).not.toContain('src/inject/patch.ts');
+  });
+
+  it('bytes that end no control message have no stack, and neither has anything with no panel', async () => {
+    const lite = setup('moq-lite-04');
+    const { writer } = await open(lite.session);
+    await writer.write(SUBSCRIBE.slice(0, 4));
+    expect(lite.rows[0]?.stack).toBeUndefined();
+    const closed = setup('moq-lite-04', false);
+    await (await open(closed.session)).writer.write(SUBSCRIBE);
+    expect([closed.opens, closed.rows.map((row) => row.stack)]).toEqual([[undefined], [undefined]]);
+  });
+
+  it('a page that changes how stacks are made does not stop its writes', async () => {
+    const { rows, opens, session } = setup('moq-lite-04');
+    const holder = Error as { prepareStackTrace?: unknown };
+    const before = holder.prepareStackTrace;
+    try {
+      holder.prepareStackTrace = () => {
+        throw new Error('page');
+      };
+      await (await open(session)).writer.write(SUBSCRIBE);
+      holder.prepareStackTrace = (_error: unknown, calls: unknown) => calls;
+      await (await open(session)).writer.write(SUBSCRIBE);
+    } finally {
+      holder.prepareStackTrace = before;
+    }
+    expect(rows.map((row) => [row.control?.[0]?.name, row.stack])).toEqual([['SUBSCRIBE', undefined], ['SUBSCRIBE', undefined]]);
+    expect(opens).toEqual([undefined, undefined]);
+  });
+
+  it('the writer stays a native one: errors, a lock and a write through the prototype work', async () => {
+    const { rows, session } = setup('moq-lite-04');
+    const { stream, writer } = await open(session);
+    expect(writer).toBeInstanceOf(WritableStreamDefaultWriter);
+    expect(Object.keys(writer)).toEqual([]);
+    expect(() => stream.writable.getWriter()).toThrow(TypeError);
+    await WritableStreamDefaultWriter.prototype.write.call(writer, SUBSCRIBE);
+    expect(rows[0]?.control?.[0]?.name).toBe('SUBSCRIBE');
+    expect(rows[0]?.stack).toBeUndefined();
+    writer.releaseLock();
+    await expect(writer.write(SUBSCRIBE)).rejects.toThrow(TypeError);
+    // The write that failed does not give its calls to the next one.
+    const next = stream.writable.getWriter();
+    await (function later() {
+      return next.write(Uint8Array.from([5, 1, 0, 0, 0, 0]));
+    })();
+    expect(first(rows[1]?.stack)).toContain('later');
   });
 });

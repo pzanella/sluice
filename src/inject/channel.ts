@@ -299,8 +299,8 @@ export function createChannel(nonce: string, env: ChannelEnv, inWorker = false):
           at: env.now(),
         });
       },
-      streamOpen(session, streamId, kind, origin) {
-        if (capture) send('stream-open', { sessionId: session.id, streamId, kind, origin, at: env.now() });
+      streamOpen(session, streamId, kind, origin, stack) {
+        if (capture) send('stream-open', { sessionId: session.id, streamId, kind, origin, at: env.now(), ...(stack === undefined ? {} : { stack }) });
       },
       hold({ holdId, ctx, data, ruleId, timeoutMs, onTimeout }) {
         send('hold', {
@@ -365,6 +365,7 @@ export function createChannel(nonce: string, env: ChannelEnv, inWorker = false):
           ...(ctx.outgoing ? { outgoing: true as const } : {}),
           ...(ctx.moqt ? { moqt: ctx.moqt } : {}),
           ...(ctx.control ? { control: ctx.control } : {}),
+          ...(ctx.stack === undefined ? {} : { stack: ctx.stack }),
           delayMs: result.delayMs,
           preview,
           at: env.now(),
