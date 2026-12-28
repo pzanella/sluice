@@ -63,6 +63,25 @@ A key frame that a rule drops is an event too, so the track shows **Problem**. A
 **Reset checks** starts counts, checks and events from zero, for example after you change a rule. **Clear** in Messages does
 it too.
 
+### Connection
+
+At the top of each session card, what the browser says about the connection (`WebTransport.getStats()`), once a second while the
+panel is open:
+
+| Number | What it says |
+|---|---|
+| RTT, with a chart of the last 60 s | Smoothed round-trip time |
+| RTT min, RTT variation | The lowest round-trip time so far, and how much it changes |
+| Packets lost | Packets that the browser sent and that were lost |
+| Send rate | What the browser estimates it can **send** to the server. It is not the download rate: for that, see the bitrate of the tracks |
+| Datagrams lost | Datagrams of the app that were lost on the way to the server |
+| Datagrams dropped | Datagrams that came and were dropped, because the app did not read them in time |
+
+Only the numbers that the browser gives show. **Chrome 159 has `getStats()` only behind a flag**: turn on
+`chrome://flags/#enable-experimental-web-platform-features` and start Chrome again. It then gives no count of lost packets. With
+no `getStats()`, the card says that the browser does not give the numbers. This part also shows for a session with no MoQ. Rules
+do not change these numbers: a delay or a loss made by Sluice happens after the network. A replay has none.
+
 ### Subscriptions
 
 On a live MoQ session, one row for each subscription, newest first:
@@ -97,7 +116,7 @@ for example `12:03:10 → 12:03:31, 21 s`. Click a line to see its full card. Wh
 
 ### Save HTML report
 
-**Save HTML report** (at the top) gives one HTML file with Playback, each session with its tracks, subscriptions, checks, lag, A/V, bitrate
+**Save HTML report** (at the top) gives one HTML file with Playback, each session with its connection, tracks, subscriptions, checks, lag, A/V, bitrate
 charts and events. It has no script, no outside resource and no payloads, and the URLs have no query, so you can attach it to a
 ticket and anyone can open it.
 

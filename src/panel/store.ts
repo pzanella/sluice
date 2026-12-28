@@ -7,6 +7,7 @@ import { decodePreview, toText } from './format';
 import { notePlayback, type PlaybackState } from './playback';
 import { RecordingCollector, withoutQuery, type RecordingRow } from './recordings';
 export type { RecordingRow } from './recordings';
+import { noteStats, type ConnectionSample } from './connection-stats';
 import { clearEnded, newSubscriptionLog, noteControls, noteReset, noteStreamEnd, type SubscriptionLog } from './subscriptions';
 import { DEFAULT_THRESHOLDS, newSessionMonitor, noteClosed, noteConnection, noteFrame, type MonitorThresholds, type SessionMonitor } from './monitor';
 
@@ -86,6 +87,10 @@ export interface SessionRow {
   monitor: SessionMonitor;
   /** Requested, answered, updated, done (ADR-65). */
   subscriptions: SubscriptionLog;
+  /** What the browser said about the connection, oldest first (ADR-66). */
+  connection: ConnectionSample[];
+  /** The browser of the page has no numbers about connections. */
+  noStats?: boolean;
   /** When a stall that the panel or a rule started ends, in the clock of the page. */
   stalledUntil: number | null;
 }
@@ -234,6 +239,7 @@ export class PanelStore {
       session.tracks.clear();
       session.monitor = newSessionMonitor();
       clearEnded(session.subscriptions);
+      session.connection = [];
       const frame = this.frames.get(session.documentId);
       if (frame) frame.sessions++;
     }
@@ -297,6 +303,7 @@ export class PanelStore {
         tracks: new Map(),
         monitor: newSessionMonitor(),
         subscriptions: newSubscriptionLog(),
+        connection: [],
         stalledUntil: null,
       };
       this.sessions.set(key, session);
@@ -395,6 +402,11 @@ export class PanelStore {
         this.version++;
         return;
       }
+      case 'connection-stats': {
+        const session = this.session(frame, inner.payload.sessionId);
+        if (session) noteStats(session.connection, { ...inner.payload.stats, at: inner.payload.at });
+        return;
+      }
       case 'stream-end': {
         const session = this.session(frame, inner.payload.sessionId);
         if (session) noteStreamEnd(session.subscriptions, inner.payload, session.moqt.startsWith('moq-lite'));
@@ -447,6 +459,7 @@ export class PanelStore {
           session.url = inner.payload.url;
           session.createdAt = inner.payload.createdAt;
           if (inner.payload.replay) session.replay = true;
+          if (inner.payload.noStats) session.noStats = true;
           // A slow worker can come back after it was taken for gone (ADR-14).
           session.closed = null;
           delete session.closedAt;

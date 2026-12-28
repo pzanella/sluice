@@ -4,6 +4,7 @@ import { avOffsetMs, monitorReport, series, type MonitorThresholds } from './mon
 import { playbackReport, playbackSeries, type PlaybackState } from './playback';
 import type { SessionRow } from './store';
 import { hostAndPath } from './format';
+import { rttSeries, statsFields } from './connection-stats';
 import { answerMs, subscriptionDetail, subscriptionState } from './subscriptions';
 
 const escape = (value: unknown): string =>
@@ -47,12 +48,15 @@ ${report.events.length > 0 ? `<table><tr><th>Time</th><th>Event</th><th>Text</th
       tracks.find((track) => kinds.get(track.name) === 'video'),
       tracks.find((track) => kinds.get(track.name) === 'audio'),
     );
+    const connection = statsFields(session.connection);
+    const rtt = rttSeries(session.connection, CHART_SECONDS);
     const subscriptions = Array.from(session.subscriptions.rows.values(), (row) => {
       const wait = answerMs(row);
       return `<tr><td>${escape(row.track)}</td><td>${escape(row.namespace)}</td><td>${escape(row.kind)} by the ${row.by}</td><td>${subscriptionState(row, open)}</td><td>${time(row.askedAt)}</td><td>${wait === null ? '' : `${wait} ms`}</td><td>${row.updates}</td><td>${row.ended ? time(row.ended.at) : ''}</td><td>${escape(subscriptionDetail(row, open))}</td></tr>`;
     }).reverse();
     parts.push(`<section><h2>${escape(url)} <span class="chip">${escape(session.moqt)}</span> <span class="chip ${report.pass ? 'pass' : 'fail'}">${report.pass ? 'all checks pass' : 'checks fail'}</span></h2>
 <p>${open ? 'Open' : `Closed${session.closed?.closeCode === null || session.closed === null ? '' : ` (code ${session.closed.closeCode})`}`}${offset === null ? '' : ` · A/V: ${offset >= 0 ? `video ${offset} ms ahead` : `audio ${-offset} ms ahead`}`}</p>
+${connection.length > 0 ? `<h3>Connection</h3><p>${connection.map(({ label, text }) => `${escape(label)}: <b>${escape(text)}</b>`).join(' · ')}</p>${rtt.length > 1 ? chart(rtt, 'Round-trip time') : ''}` : session.noStats ? '<p>No connection stats: the browser of the page does not give them.</p>' : ''}
 <table><tr><th>Track</th><th>Bitrate, last 10 s</th><th>Frames/s</th><th>Key every</th><th>Lag</th><th>Gaps</th><th>Pauses</th><th>Checks</th></tr>
 ${report.tracks
   .map(

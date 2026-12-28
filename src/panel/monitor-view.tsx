@@ -4,6 +4,7 @@ import { formatTime, hostAndPath, visible } from './format';
 import { average, avOffsetMs, MONITOR_SECONDS, monitorReport, series, trackChecks, trackHealth, type MonitorEvent, type MonitorThresholds, type MonitorTrack, type TrackHealth } from './monitor';
 import type { SessionRow } from './store';
 import { answerMs, subscriptionDetail, subscriptionState, type SubscriptionState } from './subscriptions';
+import { rttSeries, statsFields } from './connection-stats';
 import { htmlReport } from './html-report';
 import { EarlierList, isActive, sessionKind, type EarlierItem } from './earlier';
 import { playbackHealth, playbackSeries, type PlaybackHealth, type PlaybackState } from './playback';
@@ -81,6 +82,31 @@ function EventList({ events }: { events: MonitorEvent[] }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+/** The numbers of the browser about the connection (ADR-66). */
+function Connection({ session }: { session: SessionRow }) {
+  const fields = statsFields(session.connection);
+  if (fields.length === 0) {
+    return session.noStats && session.closed === null ? <p class="hint">Connection stats: this browser does not give them (no WebTransport getStats).</p> : null;
+  }
+  const rtt = rttSeries(session.connection, CHART_SECONDS);
+  return (
+    <section class="connection" aria-label="Connection">
+      <h3>Connection</h3>
+      <div class="playback-row">
+        {rtt.length > 1 ? <Chart values={rtt} label={`Round-trip time over the last ${CHART_SECONDS} seconds`} /> : null}
+        <dl class="track-stats">
+          {fields.map(({ label, title, text }) => (
+            <div key={label} title={title}>
+              <dt>{label}</dt>
+              <dd>{text}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </section>
   );
 }
 
@@ -245,6 +271,7 @@ function SessionCard({ session, now, thresholds }: { session: SessionRow; now: n
           Save report
         </button>
       </header>
+      <Connection session={session} />
       {tracks.length > 0 ? (
         <div class="monitor-table">
           <table>
@@ -300,7 +327,7 @@ export function MonitorView({
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
-  const shown = sessions.filter((session) => session.monitor.tracks.size > 0 || session.monitor.events.length > 0 || session.subscriptions.rows.size > 0);
+  const shown = sessions.filter((session) => session.monitor.tracks.size > 0 || session.monitor.events.length > 0 || session.subscriptions.rows.size > 0 || session.connection.length > 0);
   // What runs now comes first. Closed sessions and players that stopped are short lines below, in one list.
   const active = shown.filter((session) => isActive(session));
   const activePlayback = playback.filter((state) => now - state.lastAt < PLAYER_IDLE_MS);

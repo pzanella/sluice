@@ -2,7 +2,7 @@
 // getStats(), ready, closed and the other members work with no change.
 // Nothing is exposed on the page global: the channel with the panel is in channel.ts.
 import type { PanelConnectionAction } from '../shared/protocol';
-import { MAX_CONTROLS, moqControl, type HoldOutcome, type InjectFailure, type InjectKind, type MoqControl, type ReplayEnd, type TraceFile } from '../shared/protocol';
+import { MAX_CONTROLS, moqControl, type HoldOutcome, type InjectFailure, type ConnectionStats, type InjectKind, type MoqControl, type ReplayEnd, type TraceFile } from '../shared/protocol';
 import { DEFAULT_CONFIG, type ConnectionAction, type NetworkStep, type RuntimeConfig } from '../shared/rules';
 import { DEFAULT_QUEUE_MS } from '../shared/profiles';
 import { DelayBudget, syntheticReceiveStream, wrapByteStream, wrapStreamOfStreams, type StreamMeta } from './byte-stream';
@@ -19,6 +19,7 @@ import { createSetupReader, versionFromOffer, versionFromProtocol, type MoqtVers
 import { createRecorder, type Recording, type StreamGroup } from './recorder';
 import { createReplaySession, type ReplaySession } from './replay';
 import { createPipeline, createStats, type ChunkContext, type Pipeline, type PipelineResult, type Stats } from './pipeline';
+import { readConnectionStats } from './connection-stats';
 import { proxyPlatform } from './proxy';
 
 const TAG = '[Sluice]';
@@ -31,6 +32,8 @@ export interface SessionInfo {
   protocol?: string;
   /** A replay of a recording, not the real connection: a new recording must not hold it. */
   replaying?: boolean;
+  /** The browser has no `getStats()` for this session. */
+  noStats?: boolean;
   /** The MoQ protocol that the page offered, when the server chose none and the version came from the offer. */
   offered?: string;
   /** Absent until it is known. Most sessions are not MoQT. */
@@ -54,6 +57,8 @@ export interface Runtime {
   /** Holds only with a panel open. Turning this off applies the timeout action of each held chunk. */
   setHolding(active: boolean): void;
   announceHolds(): void;
+  /** Asks the browser for the numbers of each open connection. They come later, as `connectionStats` events. */
+  readStats?(): void;
   startRecording(): void;
   stopRecording(): Recording;
   /** The next session to this URL plays the file, with no server. Null clears it. */
@@ -82,6 +87,8 @@ export interface RuntimeEvents {
   moqCatalog(session: SessionInfo, broadcast: string, json: string): void;
   /** IETF MoQT: a track alias got its name, maybe after its first objects. */
   moqTrackName(session: SessionInfo, alias: number, name: string): void;
+  /** An answer of `getStats()` of the browser. */
+  connectionStats(session: SessionInfo, stats: ConnectionStats): void;
   /** One side of a request stream of a MoQ session ended. Only while a panel is open. */
   streamEnd(session: SessionInfo, streamId: number, by: 'app' | 'server', how: 'fin' | 'reset', code: number | null): void;
   /** A rule or the panel stalled, closed or reset something. `streamId` for a reset. */
@@ -119,6 +126,10 @@ interface Session extends SessionInfo {
   stallUntil?: number;
   /** Closes the session as the app would. */
   closeNow?: (info: WebTransportCloseInfo) => void;
+  /** Asks the native object. Absent where the browser has no getStats, and in a replay. */
+  askStats?: () => Promise<unknown>;
+  /** An answer is on its way: a slow one must not pile up. */
+  statsPending?: boolean;
   /** The network that the timeline set for this session (ADR-47). */
   network?: NetworkStep;
   /** When the link of a bandwidth cap is free again, in performance.now (ADR-48). */
@@ -136,6 +147,7 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
   const nativeDescriptor = Object.getOwnPropertyDescriptor(scope, 'WebTransport');
   // Taken now, so a page that replaces it later cannot change what the panel does.
   const nativeClose = Native.prototype.close as (info?: WebTransportCloseInfo) => void;
+  const nativeGetStats = (Native.prototype as { getStats?: unknown }).getStats;
   let config = options.config ?? structuredClone(DEFAULT_CONFIG);
   const getConfig = (): RuntimeConfig => config;
   const rawLog = options.log ?? ((message: string) => console.log(TAG, message));
@@ -245,6 +257,23 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
     const session = sessions.get(meta.sessionId);
     if (streamId === null || !session || !(session.lite || (session.ietf && (session.moqt?.draft ?? 0) >= 17))) return;
     emit((events) => events.streamEnd?.(session, streamId, by, how, code));
+  };
+
+  const readStats = (): void => {
+    for (const session of sessions.values()) {
+      if (!session.askStats || session.statsPending) continue;
+      session.statsPending = true;
+      const done = (): void => {
+        session.statsPending = false;
+      };
+      // An async function, so a throw of getStats is a rejection too.
+      (async () => readConnectionStats(await session.askStats?.()))()
+        .then((stats) => {
+          // Not after the close: the session is already in the past for the panel.
+          if (stats && sessions.has(session.id)) emit((events) => events.connectionStats?.(session, stats));
+        }, () => undefined)
+        .finally(done);
+    }
   };
 
   const foundMoqt = (session: Session, version: MoqtVersion): void => {
@@ -646,6 +675,10 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
       // The close of this class: a replay has its own, and a page that replaces close() later does not change this one.
       const replayNow = this.#replay;
       session.closeNow = replayNow ? (info) => replayNow.close(info) : (info) => Reflect.apply(nativeClose, this, [info]);
+      if (!replayNow) {
+        if (typeof nativeGetStats === 'function') session.askStats = () => Reflect.apply(nativeGetStats, this, []) as Promise<unknown>;
+        else session.noStats = true;
+      }
       const box = this.#overlay;
       if (box) {
         overlays.set(session.id, box);
@@ -815,6 +848,7 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
     },
     setHolding: holds.setActive,
     announceHolds: holds.announceAll,
+    readStats,
     startRecording: () => recorder.start(),
     // A track named after the recording counted its objects keeps its name in the summary.
     stopRecording: () => recorder.stop((sessionId, alias) => sessions.get(sessionId)?.ietf?.nameOf(alias)),

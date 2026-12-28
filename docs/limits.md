@@ -13,6 +13,8 @@ What Sluice cannot do, or does with limits. The README lists the main ones.
   fields after a filter type (drafts 12 to 14). On moq-lite, the SUBSCRIBE or TRACK that opens a stream is read, and the answers and updates of a SUBSCRIBE; other streams, and requests that the server opens, are not. The moq-lite answers were checked with unit tests and the local server only. The media time of CMAF fragments is not read, so the lag and A/V offset checks
   of the Monitor have no data on IETF sessions. A replay gives the streams of an IETF session at their recorded time, not
   after the request of the app: a player much slower than in the recording can miss them.
+- **Connection stats need `WebTransport.getStats()`.** Chrome 159 has it only behind the flag for experimental web platform features,
+  and gives no count of lost packets. Without it the Monitor shows no round-trip time or send rate.
 - **Workers with a CSP `worker-src` without `blob:` cannot be instrumented.** They stay native (ADR-14), and the panel
   lists them. Workers are off by default: turn on "Also inspect workers on this site" in the popup, for each site, then
   reload. A worker then starts from a `blob:` URL under the CSP of the page, Sluice corrects its relative URLs, and each
