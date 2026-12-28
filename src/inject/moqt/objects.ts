@@ -213,7 +213,7 @@ function parseSubgroupHeader(data: Uint8Array, format: ObjectFormat): Parsed<Sub
  * The track alias and group of a subgroup stream, and the bytes of its first object that are in `data`, from its first bytes.
  * Null for any other stream, or a header that is not whole yet.
  */
-export function readSubgroupStart(data: Uint8Array, draft: number): { trackAlias: number; group: number; payload: Uint8Array | null } | null {
+export function readSubgroupStart(data: Uint8Array, draft: number): { trackAlias: number; group: number; payload: Uint8Array | null; payloadSize: number } | null {
   const format = formatOf(draft);
   const header = parseSubgroupHeader(data, format);
   if (typeof header !== 'object') return null;
@@ -222,7 +222,7 @@ export function readSubgroupStart(data: Uint8Array, draft: number): { trackAlias
   const after = delta ? propertiesEnd(data, delta.next, format.properties(header.flags), format.read) : null;
   const length = typeof after === 'number' ? format.read(data, after) : null;
   if (length && length.value > 0) payload = data.subarray(length.next, Math.min(data.length, length.next + length.value));
-  return { trackAlias: header.trackAlias, group: header.group, payload };
+  return { trackAlias: header.trackAlias, group: header.group, payload, payloadSize: length ? length.value : 0 };
 }
 
 /**

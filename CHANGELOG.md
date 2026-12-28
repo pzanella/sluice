@@ -7,6 +7,8 @@ All notable changes to this project are written here. The format follows
 ## [Unreleased]
 
 ### Added
+- Key frames of LOC tracks (`packaging: loc` in the catalog) are found, for H.264, H.265, AV1 and VP9. H.264 and H.265 frames with
+  lengths in place of start codes are read too (#43).
 - **Record** has two buttons while a replay waits, for players that connect by themselves. **Close live session** closes the open
   session, so a player that connects again gets the recording. **Reload and play** reloads the page, and its first session gets the
   recording, also when it opens at page load (#30).

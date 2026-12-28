@@ -82,6 +82,46 @@ describe('analyzeFrame', () => {
     expect(analyzeFrame(fromHex(STAMP + hex), { ...legacyAvc, codec: 'vp09.00.10.08' }).key).toBe(key);
   });
 
+  describe('LOC: the payload is the frame, with no timestamp', () => {
+    const loc = (codec: string): Rendition => ({ name: 'v', kind: 'video', codec, container: 'loc', bareFrames: true });
+    /** A NAL unit with its length before it. */
+    const unit = (size: number, ...head: number[]): number[] => [0, 0, size >> 8, size & 0xff, ...head, ...Array.from({ length: size - head.length }, () => 0x55)];
+    const frame = (...parts: number[][]): Uint8Array<ArrayBuffer> => Uint8Array.from(parts.flat());
+
+    it.each([
+      ['H.264 key frame after SEI', 'avc1.64000d', frame(unit(20, 0x06), unit(900, 0x65)), true],
+      ['H.264 delta frame', 'avc3.64000d', frame(unit(617, 0x41)), false],
+      ['H.265 key frame', 'hvc1.1.6', frame(unit(12, 0x40, 1), unit(700, 0x26, 1)), true],
+      // Its length, 0x144, reads as a start code of 3 bytes, and 0x44 as a NAL unit of another type.
+      ['H.265 delta frame of 324 bytes', 'hvc1.1.6', frame(unit(324, 0x00, 1)), false],
+      ['H.264 delta frame of 357 bytes, 0x165', 'avc1.64000d', frame(unit(357, 0x41)), false],
+      ['H.264 with start codes of 4 bytes', 'avc3.64000d', frame([0, 0, 0, 1, 0x67, 1, 0, 0, 0, 1, 0x65, 0x88]), true],
+      ['H.264 with start codes of 3 bytes', 'avc3.64000d', frame([0, 0, 1, 0x67, 0x64, 0, 0, 1, 0x65, 0x88]), true],
+      ['AV1 key frame', 'av01.0.05M.08', fromHex('12000a0b000000043cfecc4af9004032952210008640'), true],
+      ['AV1 delta frame', 'av01.0.05M.08', fromHex('120032a3043006001b6d6d2a4600'), false],
+      ['VP9 key frame', 'vp09.00.10.08', fromHex('824983420013f00b36'), true],
+      ['VP9 delta frame', 'vp09.00.10.08', fromHex('86004092f0e155'), false],
+      ['no picture', 'avc1.64000d', frame(unit(20, 0x67)), undefined],
+      ['nothing', 'avc1.64000d', new Uint8Array(0), undefined],
+      ['lengths that do not fit', 'avc1.64000d', frame([0, 0, 9, 9, 0x65, 1, 2]), undefined],
+    ])('%s', (_name, codec, data, key) => {
+      expect(analyzeFrame(data, loc(codec))).toEqual(key === undefined ? {} : { key });
+    });
+
+    it('reads the first bytes of a frame when it knows the size of all of it', () => {
+      const whole = frame(unit(20, 0x06), unit(900, 0x65));
+      expect(analyzeFrame(whole.subarray(0, 100), loc('avc1'), whole.length)).toEqual({ key: true });
+      expect(analyzeFrame(whole.subarray(0, 10), loc('avc1'), whole.length)).toEqual({});
+    });
+
+    it('is only for a tracks list: a moq-lite loc container has properties before the frame', () => {
+      const list = parseCatalog(JSON.stringify({ tracks: [{ name: 'v', role: 'video', codec: 'avc1', packaging: 'loc' }] }));
+      expect(list?.[0]).toMatchObject({ container: 'loc', bareFrames: true });
+      const lite = parseCatalog(JSON.stringify({ video: { renditions: { v: { codec: 'vp09', container: { kind: 'loc' } } } } }));
+      expect(analyzeFrame(fromHex('824983420013f00b36'), lite?.[0])).toEqual({});
+    });
+  });
+
   it('says nothing about a key with no picture in the bytes', () => {
     expect(analyzeFrame(fromHex(`${STAMP}00000001091000000001 67`.replace(/ /g, '')), legacyAvc).key).toBeUndefined();
   });

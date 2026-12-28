@@ -12,7 +12,7 @@ import { wrapWritable } from './outgoing';
 import { createOverlay, type Overlay } from './overlay';
 import { createLiteTracker, LITE_VERSIONS, type LiteTracker } from './moqt/lite';
 import { createUniFramer } from './moqt/fetch';
-import { analyzeFrame, isInitSegment, looksLikeJson } from './moqt/media';
+import { isInitSegment, looksLikeJson } from './moqt/media';
 import { createDatagramFramer, readSubgroupStart, type ObjectFramer, type ObjectUnit } from './moqt/objects';
 import { controlName, createIetfTracker, type IetfTracker } from './moqt/control';
 import { createSetupReader, versionFromOffer, versionFromProtocol, type MoqtVersion } from './moqt/version';
@@ -384,7 +384,7 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
               const name = start ? session.ietf.nameOf(start.trackAlias) : undefined;
               group =
                 start && !name?.includes('catalog') && !(start.payload !== null && (isInitSegment(start.payload) || looksLikeJson(start.payload)))
-                  ? { track: start.trackAlias, group: start.group, start: start.payload !== null && analyzeFrame(start.payload, undefined).key === true }
+                  ? { track: start.trackAlias, group: start.group, start: start.payload !== null && session.ietf.startsWithKey(name, start.payload, start.payloadSize) }
                   : null;
               (session.streamGroups ??= new Map()).set(meta.streamId, group);
             } else group = seen ?? null;

@@ -12,6 +12,8 @@ export interface Rendition {
   bitrate?: number;
   sampleRate?: number;
   channels?: number;
+  /** LOC in a `tracks` list: the payload of an object is the frame itself. In a moq-lite `loc` container a block of properties comes first. */
+  bareFrames?: true;
 }
 
 const MAX_RENDITIONS = 64;
@@ -72,6 +74,7 @@ function tracksOf(list: unknown): Rendition[] {
       kind,
       codec: text(t.codec),
       container: text(t.packaging),
+      ...(t.packaging === 'loc' ? { bareFrames: true as const } : {}),
       ...(width === undefined ? {} : { width }),
       ...(height === undefined ? {} : { height }),
       ...(bitrate === undefined ? {} : { bitrate }),
