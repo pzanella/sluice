@@ -1,6 +1,7 @@
 // The message list and the detail of one message.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { decodePreview, looksBinary, formatBytes, formatTime, listTarget, toHex, toJson, toText, visible, visibleLines } from './format';
+import { openSource, parseStack } from './call-stack';
 import { JsonTree } from './json-tree';
 import { type MessageRow } from './store';
 import type { MoqControl } from '../shared/protocol';
@@ -151,16 +152,42 @@ const DETAIL_TABS = [
   { id: 'text', label: 'Text' },
   { id: 'json', label: 'JSON' },
   { id: 'fields', label: 'Fields' },
+  { id: 'source', label: 'Source' },
 ] as const;
 type DetailTab = (typeof DETAIL_TABS)[number]['id'];
 
-export function Detail({ row }: { row: MessageRow | null }) {
+/** Calls of the app, nearest first. A place in a file opens in DevTools. */
+function Calls({ title, stack }: { title: string; stack: string }) {
+  return (
+    <section class="calls" aria-label={title}>
+      <h3>{title}</h3>
+      <ol>
+        {parseStack(stack).map(({ name, place, label }, i) => (
+          <li key={i}>
+            <span class="call-name">{visible(name) || '(top level)'}</span>{' '}
+            {place ? (
+              <button type="button" class="raw link" title={`Open ${visible(place.url)} in DevTools`} onClick={() => openSource(place)}>
+                {visible(label)}
+              </button>
+            ) : (
+              <span class="muted">{visible(label)}</span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** `openedBy`: the calls that opened the stream of the row, when the app opened it. */
+export function Detail({ row, openedBy }: { row: MessageRow | null; openedBy?: string | undefined }) {
   // Until the user picks one: hex for a binary payload, such as a media frame, and text for the rest.
   const [picked, setTab] = useState<DetailTab | null>(null);
   const bytes = useMemo(() => (row ? decodePreview(row.item.preview) : null), [row]);
   const control = row?.item.control;
-  // Fields only for a chunk where control messages end. A row without them falls back from Fields to the usual tab.
-  const tabs = DETAIL_TABS.filter(({ id }) => id !== 'fields' || control);
+  // Fields only for a chunk where control messages end, Source only with a call stack. A row without them falls back to the usual tab.
+  const sentBy = row?.item.stack;
+  const tabs = DETAIL_TABS.filter(({ id }) => (id === 'fields' ? control : id === 'source' ? (sentBy ?? openedBy) !== undefined : true));
   const tab: DetailTab = picked && tabs.some(({ id }) => id === picked) ? picked : control ? 'fields' : bytes && looksBinary(bytes) ? 'hex' : 'text';
   const fieldsText = useMemo(() => (tab === 'fields' && control ? controlJson(control) : null), [tab, control]);
   // Not at each render: a large payload is slow here, and traffic renders 5 times per second.
@@ -218,6 +245,8 @@ export function Detail({ row }: { row: MessageRow | null }) {
       <div id="payload" class="payload" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={0}>
         {tab === 'hex' && <pre>{toHex(bytes)}</pre>}
         {tab === 'text' && <pre class="wrap">{visibleLines(toText(bytes))}</pre>}
+        {tab === 'source' && sentBy !== undefined && <Calls title="Sent from" stack={sentBy} />}
+        {tab === 'source' && openedBy !== undefined && <Calls title="Stream opened from" stack={openedBy} />}
         {fieldsText !== null && <JsonTree text={fieldsText} />}
         {json &&
           (json.ok ? (

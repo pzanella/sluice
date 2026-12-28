@@ -54,6 +54,8 @@ interface StreamRow {
   streamId: number;
   kind: 'uni' | 'bidi';
   origin: 'remote' | 'local' | null;
+  /** The calls of the app that opened it (ADR-67). */
+  stack?: string;
 }
 
 export interface SessionRow {
@@ -316,6 +318,7 @@ export class PanelStore {
     const known = session.streams.get(row.streamId);
     if (known) {
       if (row.origin) known.origin = row.origin;
+      if (row.stack !== undefined) known.stack = row.stack;
       return;
     }
     if (session.streams.size >= STORE_LIMITS.streamsPerSession) {
@@ -470,7 +473,7 @@ export class PanelStore {
           noteClosed(session.monitor, inner.payload.closeCode, inner.payload.reason, inner.payload.at);
           this.version++;
         } else {
-          this.addStream(session, { streamId: inner.payload.streamId, kind: inner.payload.kind, origin: inner.payload.origin });
+          this.addStream(session, { streamId: inner.payload.streamId, kind: inner.payload.kind, origin: inner.payload.origin, ...(inner.payload.stack === undefined ? {} : { stack: inner.payload.stack }) });
         }
         return;
       }

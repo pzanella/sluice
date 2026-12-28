@@ -670,6 +670,31 @@ test.describe('inject', () => {
     await expect(video).toContainText(/\d+ ms/);
   });
 
+  test('the Source tab shows which code sent a control message and opened its stream', async ({ page, worker, extensionId }) => {
+    await openDemo(page);
+    const panel = await openPanel(page, worker, extensionId);
+    await connectEcho(page, panel, 22);
+    await page.evaluate(() => window.__demo.startMoq());
+    await panel.getByRole('tab', { name: 'Messages' }).click();
+    await panel.getByLabel('Filter payload text').fill('subscribe');
+    const rows = panel.getByRole('listbox', { name: 'Messages' }).getByRole('option');
+    await rows.filter({ hasText: 'sent' }).first().click();
+    await panel.getByRole('tab', { name: 'Source' }).click();
+    const sent = panel.getByRole('region', { name: 'Sent from' });
+    await expect(sent.locator('li').first()).toContainText('startMoq');
+    await expect(sent).not.toContainText('inject');
+    await expect(panel.getByRole('region', { name: 'Stream opened from' }).locator('li').first()).toContainText('startMoq');
+    // DevTools counts from 0.
+    await panel.evaluate(() => {
+      const { panels } = chrome.devtools;
+      (panels as unknown as { openResource: unknown }).openResource = (...args: unknown[]) => Object.assign(window, { opened: args.slice(0, 3) });
+    });
+    const link = sent.getByRole('button').first();
+    const [, line, column] = /:(\d+):(\d+)$/.exec(await link.innerText()) ?? [];
+    await link.click();
+    expect(await panel.evaluate(() => (window as unknown as { opened: unknown }).opened)).toEqual(['http://localhost:8080/demo.js', Number(line) - 1, Number(column) - 1]);
+  });
+
   test('SUBSCRIBE_NAMESPACE of draft 18: sent by the app, recorded, exported, and read in the opened file', async ({ page, worker, extensionId }) => {
     await openDemo(page);
     const panel = await openPanel(page, worker, extensionId);

@@ -7,6 +7,8 @@ All notable changes to this project are written here. The format follows
 ## [Unreleased]
 
 ### Added
+- Messages has a **Source** tab: which code of the app sent a MoQ control message, and which code opened its stream. A click on
+  a line opens the file in DevTools (#9).
 - **Monitor** shows the numbers of the browser about each connection, once a second: round-trip time with a chart, packets
   lost, estimated send rate, and datagrams lost or dropped. The HTML report has them too. They need a browser with
   `WebTransport.getStats()`: Chrome 159 has it only behind a flag, and the Monitor says so when it is not there (#8).

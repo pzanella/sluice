@@ -232,3 +232,9 @@ from them. On IETF drafts a normal end of the side of the app is not an end: it 
 once a second, only while a panel is open and one call at a time, and sends the numbers that are there. Browsers give different
 fields, and Chrome 159 has the method only behind a flag, so a missing number is left out and a missing method is said in the
 Monitor. Sluice does not estimate a round-trip time of its own: it would measure the app and the rules, not the network.
+
+**ADR-67 — The calls that send are noted when the app calls `write`.** A `WritableStream` calls its sink later, so there the stack
+has no code of the app. The writer that the app gets from a wrapped stream has its own `write`, which notes the calls and then
+runs the native one; the sink finds them again by the chunk, in order. This runs only while a panel is open, only on bidi streams
+of a MoQ session, and the text of a stack is made only for a chunk where a control message ends. The page can change how stacks
+are made: Sluice does not touch that, and shows no stack when it is not text. The panel opens only `http`, `https` and `blob` files.

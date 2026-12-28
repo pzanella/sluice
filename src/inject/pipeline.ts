@@ -25,6 +25,8 @@ export interface ChunkContext {
   moqt?: MoqtObjectInfo;
   /** MoQ control messages that ended in this chunk. Only for the panel: rules do not read it. */
   control?: MoqControl[];
+  /** The calls of the app that wrote it, with `control`. Only for the panel. */
+  stack?: string;
 }
 
 export interface PipelineResult {

@@ -1,5 +1,6 @@
 // Wraps what the app writes: a send stream or the writable side of datagrams. See ADR-29. Rules with `direction` act here.
 import type { MoqControl } from '../shared/protocol';
+import { captureStack, stackText } from './call-stack';
 import type { HoldDecision, HoldOffer } from './hold';
 import type { ChunkContext, PipelineResult } from './pipeline';
 
@@ -18,6 +19,8 @@ export interface OutgoingDeps {
   onResult?: (ctx: ChunkContext, input: Uint8Array<ArrayBuffer>, result: PipelineResult) => void;
   /** Reads the bytes that will go out, in order, before the result: it gives the control messages that end in them. */
   decode?: (data: Uint8Array<ArrayBuffer>) => MoqControl[] | undefined;
+  /** True while the panel wants to know which code of the app writes control messages. */
+  traceWrites?: () => boolean;
   /** Sees the bytes that the network gets, in order. It must copy what it keeps. */
   onSent?: (data: Uint8Array<ArrayBuffer>) => void;
   /** The app ended the stream: a close, or an abort. */
@@ -26,9 +29,45 @@ export interface OutgoingDeps {
 }
 
 /** What is dropped never reaches the server, so it is not read. */
-function withControl(deps: OutgoingDeps, ctx: ChunkContext, data: Uint8Array<ArrayBuffer> | null): ChunkContext {
+function withControl(deps: OutgoingDeps, ctx: ChunkContext, data: Uint8Array<ArrayBuffer> | null, calls: object | undefined): ChunkContext {
   const control = data && data.byteLength > 0 ? deps.decode?.(data) : undefined;
-  return control ? { ...ctx, control } : ctx;
+  if (!control) return ctx;
+  const stack = stackText(calls);
+  return { ...ctx, control, ...(stack === undefined ? {} : { stack }) };
+}
+
+/** Writes that wait in the queue of the stream. More than this and the newest have no stack. */
+const MAX_TRACED = 256;
+
+/**
+ * The stream calls its sink later, with no call of the app on the stack. So the writer that the app gets has a `write` that
+ * notes the calls first. A write that does not go through it, such as `pipeTo`, has none.
+ */
+function traceWriter(wrapped: WritableStream, wanted: () => boolean): (chunk: unknown) => object | undefined {
+  const waiting: { chunk: unknown; calls: object | undefined }[] = [];
+  // A send stream of a newer browser can have a getWriter of its own, and that one stays.
+  if (Object.prototype.hasOwnProperty.call(wrapped, 'getWriter')) return () => undefined;
+  const getWriter = (...args: unknown[]): WritableStreamDefaultWriter => {
+    // From the prototype at each call, as the app would find it.
+    const method = Reflect.get(Object.getPrototypeOf(wrapped) as object, 'getWriter', wrapped) as CallableFunction;
+    const writer = Reflect.apply(method, wrapped, args) as WritableStreamDefaultWriter;
+    const nativeWrite = writer.write as CallableFunction;
+    Object.defineProperty(writer, 'write', {
+      value: function write(this: unknown, ...rest: unknown[]): unknown {
+        if (this === writer && waiting.length < MAX_TRACED && wanted()) waiting.push({ chunk: rest[0], calls: captureStack(write) });
+        return Reflect.apply(nativeWrite, this, rest);
+      },
+      configurable: true,
+      writable: true,
+    });
+    return writer;
+  };
+  Object.defineProperty(wrapped, 'getWriter', { value: getWriter, configurable: true, writable: true });
+  return (chunk) => {
+    // In order. One that never came to the sink, as its write failed, goes with the next one that did.
+    const at = waiting.findIndex((entry) => entry.chunk === chunk);
+    return at === -1 ? undefined : waiting.splice(0, at + 1).at(-1)?.calls;
+  };
 }
 
 /** Null for a value that is not bytes. The native stream then throws its own TypeError. */
@@ -65,6 +104,7 @@ export function wrapWritable(native: WritableStream, meta: OutgoingMeta, deps: O
   let seq = 0;
   let controller!: WritableStreamDefaultController;
   const cancels = new Set<() => void>();
+  let callsOf: (chunk: unknown) => object | undefined = () => undefined;
 
   // Lazy: the native stream is locked only when the app first writes, so it stays unlocked until then, as with no wrapper.
   const nativeWriter = (): WritableStreamDefaultWriter => {
@@ -82,6 +122,7 @@ export function wrapWritable(native: WritableStream, meta: OutgoingMeta, deps: O
         controller = c;
       },
       async write(chunk: unknown) {
+        const calls = callsOf(chunk);
         const out = nativeWriter();
         const bytes = asBytes(chunk);
         if (!bytes || bytes.byteLength === 0) {
@@ -98,9 +139,9 @@ export function wrapWritable(native: WritableStream, meta: OutgoingMeta, deps: O
           const decided = await decision;
           cancels.delete(cancel);
           data = decided.action === 'edit' ? decided.data : decided.action === 'forward' ? data : null;
-          if (decided.action !== 'gone') deps.onResult?.(withControl(deps, ctx, data), bytes, { data, delayMs: result.delayMs });
+          if (decided.action !== 'gone') deps.onResult?.(withControl(deps, ctx, data, calls), bytes, { data, delayMs: result.delayMs });
         } else {
-          deps.onResult?.(withControl(deps, ctx, data), bytes, result);
+          deps.onResult?.(withControl(deps, ctx, data, calls), bytes, result);
         }
         if (!data || data.byteLength === 0) return undefined;
         if (result.delayMs > 0) await sleep(result.delayMs);
@@ -125,5 +166,6 @@ export function wrapWritable(native: WritableStream, meta: OutgoingMeta, deps: O
   forwardMembers(wrapped, native);
   // Keeps `instanceof WebTransportSendStream` true. Stream methods check internal slots, not the prototype.
   Object.setPrototypeOf(wrapped, Object.getPrototypeOf(native) as object);
+  if (deps.traceWrites) callsOf = traceWriter(wrapped, deps.traceWrites);
   return wrapped;
 }
