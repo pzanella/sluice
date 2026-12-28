@@ -37,7 +37,49 @@ describe('analyzeFrame', () => {
     expect(analyzeFrame(fromHex(`${STAMP}0000000165`), { ...legacyAvc, kind: 'audio' })).toEqual({ mediaUs: 0x25c8490fd5 });
     expect(analyzeFrame(fromHex(`${STAMP}0000000165`), { ...legacyAvc, kind: 'audio', container: 'cmaf' })).toEqual({});
     expect(analyzeFrame(fromHex(`${STAMP}0000000165`), undefined)).toEqual({});
-    expect(analyzeFrame(fromHex(`${STAMP}0000000165`), { ...legacyAvc, codec: 'av01' })).toEqual({ mediaUs: 0x25c8490fd5 });
+    expect(analyzeFrame(fromHex(`${STAMP}0000000165`), { ...legacyAvc, codec: 'vp8' })).toEqual({ mediaUs: 0x25c8490fd5 });
+  });
+
+  // The heads of real frames, made with ffmpeg from its test picture.
+  it.each([
+    ['AV1 key frame, after a delimiter and a sequence header', 'av01.0.04M.08', '12000a0b000000043cfecc4af9004032952210008640808204101fbc', true],
+    ['AV1 delta frame', 'av01.0.04M.08', '120032a3043006001b6d6d2a460000008000c00046da69ec1be17313', false],
+    ['AV1 frame that is not shown', 'av01.0.04M.08', '120032fa1b2810002492493d10c102081040bf78101c00d87bef296d', false],
+    ['AV1 frame that shows an older one', 'av01.0.04M.08', '12001a01e8', false],
+    ['VP9 key frame', 'vp09.00.10.08', '824983420013f00b360438241c18420009307fd9', true],
+    ['VP9 delta frame', 'vp9', '86004092f0e15580001870c94ece00007edfffb0', false],
+    ['VP9 key frame of profile 2', 'vp09.02.10.10', '924983420009f8059b021c120e0c2c0004e07fd9', true],
+    ['VP9 delta frame of profile 2', 'vp09.02.10.10', '96004092f0d140000034768f7ed71f1c0993b9a6', false],
+    ['VP9 key frame of profile 3', 'vp09.03.10.10', 'b124c1a100009f8059b021c120e0c2c0004b007f', true],
+    ['VP9 delta frame of profile 3', 'vp09.03.10.10', 'b30020497860a0000048769886888f5ae07c1d61', false],
+  ])('reads a real %s', (_name, codec, hex, key) => {
+    expect(analyzeFrame(fromHex(STAMP + hex), { ...legacyAvc, codec })).toEqual({ key, mediaUs: 0x25c8490fd5 });
+  });
+
+  it.each([
+    ['a key frame with no sequence header', '1200320110', false],
+    ['a key frame that is not shown', '0a0100320100', false],
+    ['an intra-only frame', '0a0100320150', false],
+    ['a frame header OBU with an extension', '0e0001001e000110', true],
+    ['a last OBU with no size', '0a01003010', true],
+    ['a reduced still picture', '0a0118320100', true],
+    ['a metadata OBU before the frame', '0a01002a03ffffff320110', true],
+    ['a size in more bytes than needed', '0a810000320110', true],
+    ['no frame', '12000a0100', undefined],
+    ['the forbidden bit', '8a0100320110', undefined],
+    ['a size that does not end', '0affffffffffff', undefined],
+    ['an empty frame', '0a01003200', undefined],
+  ])('reads AV1 OBUs: %s', (_name, hex, key) => {
+    expect(analyzeFrame(fromHex(STAMP + hex), { ...legacyAvc, codec: 'av01.0.04M.08' }).key).toBe(key);
+  });
+
+  it.each([
+    ['a frame that shows an older one', '88', false],
+    ['a frame that shows an older one, in profile 3', 'b4', false],
+    ['no marker', '42', undefined],
+    ['no bytes', '', undefined],
+  ])('reads a VP9 header: %s', (_name, hex, key) => {
+    expect(analyzeFrame(fromHex(STAMP + hex), { ...legacyAvc, codec: 'vp09.00.10.08' }).key).toBe(key);
   });
 
   it('says nothing about a key with no picture in the bytes', () => {

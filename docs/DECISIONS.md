@@ -91,7 +91,9 @@ simulated network acts only on what the app receives.
 **ADR-30 — moq-lite 3 to 6.** Groups and frames with track names, from the SUBSCRIBE and TRACK streams of the app. Other versions
 stay in chunks.
 
-**ADR-31 — Tracks view.** The catalog gives codec and size; key frames come from the frames themselves (H.264, H.265, CMAF).
+**ADR-31 — Tracks view.** The catalog gives codec and size; key frames come from the frames themselves (H.264, H.265, AV1,
+VP9, CMAF). In AV1 a key frame needs a sequence header before it and must be shown, as WebCodecs asks for a key chunk: a decoder
+can start only there.
 
 **ADR-32 — No empty string as a child in the panel.** Preact writes it on each render, and Chromium then closes an open select.
 

@@ -26,7 +26,8 @@ steps: turn Sluice on, reload the page, start the app. The first step has a chec
   frame, dropped frames and bytes. The **catalog** card comes first: it is the first track the player asks for, as it lists the others, and it holds the catalog
   JSON. It comes once and again only when it changes, so it is never "not received". Then video, then audio. A track that got no frame for 5 s shows **not received
   now** and fades: the player took another quality, or stopped it. A track of the catalog that never came shows **not subscribed**. Rows in Messages
-  also show `key` for a key frame. A rule can pick key frames with **MoQ frame type**.
+  also show `key` for a key frame. A rule can pick key frames with **MoQ frame type**. Key frames are read from CMAF fragments, and
+  with the `legacy` container from H.264, H.265, AV1 and VP9 frames, by the codec in the catalog.
   Where the catalog comes from: with moq-lite, the track whose name has `catalog` in it. With IETF MoQT, a whole object with a
   JSON payload on a track whose name has `catalog` in it, from a subgroup stream or from a FETCH. Sluice reads two shapes:
   `video` and `audio` with `renditions`, or a `tracks` list with `name`, `role`, `codec`, `width`, `height`, `bitrate`,

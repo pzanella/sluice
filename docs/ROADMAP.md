@@ -2,11 +2,7 @@
 
 Current version: **v0.10.0**. Tags follow SemVer (ADR-53). For what each version brought, see [CHANGELOG.md](../CHANGELOG.md).
 
-**Next step:** find key frames in AV1 and VP9 (#10), the last item of the [v1.0 milestone](https://github.com/pzanella/sluice/milestone/1).
-
-## v1.0: read the whole protocol
-
-- Find key frames in AV1 and VP9 (#10)
+**Next step:** release v1.0.0 (skill `release-checklist`). All items of the [v1.0 milestone](https://github.com/pzanella/sluice/milestone/1) are done.
 
 ## After v1.0
 

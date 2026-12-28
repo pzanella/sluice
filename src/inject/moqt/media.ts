@@ -4,6 +4,9 @@ import { readVarint } from './version';
 
 const SCAN_BYTES = 16 * 1024;
 const NON_SYNC = 0x10000;
+const OBU_SEQUENCE_HEADER = 1;
+const OBU_FRAME_HEADER = 3;
+const OBU_FRAME = 6;
 
 export interface FrameFacts {
   key?: boolean;
@@ -109,6 +112,65 @@ function annexBKey(data: Uint8Array, hevc: boolean): boolean | null {
   return null;
 }
 
+/**
+ * AV1, a list of OBUs: a key frame is a sequence header, then a first frame header with a key frame that is shown (the rule of
+ * WebCodecs for a key chunk). Null if no frame header is in the bytes that were read.
+ */
+function av1Key(data: Uint8Array): boolean | null {
+  const end = Math.min(data.length, SCAN_BYTES);
+  let sequence = false;
+  let stillPicture = false;
+  for (let at = 0; at < end; ) {
+    const head = data[at] as number;
+    if (head & 0x80) return null;
+    const type = (head >> 3) & 0xf;
+    at += head & 0x4 ? 2 : 1;
+    // With no size, the OBU goes to the end of the frame.
+    let size = data.length - at;
+    if (head & 0x2) {
+      size = 0;
+      for (let shift = 0; ; shift += 7) {
+        if (at >= end || shift > 28) return null;
+        const byte = data[at++] as number;
+        size += (byte & 0x7f) * 2 ** shift;
+        if (!(byte & 0x80)) break;
+      }
+    }
+    if (type === OBU_SEQUENCE_HEADER || type === OBU_FRAME_HEADER || type === OBU_FRAME) {
+      if (size === 0 || at >= end) return null;
+      const first = data[at] as number;
+      if (type === OBU_SEQUENCE_HEADER) {
+        sequence = true;
+        // reduced_still_picture_header: the frame headers then have no type, and each frame is a key frame.
+        stillPicture = (first & 0x08) !== 0;
+      } else {
+        // show_existing_frame (1 bit) is 0, frame_type (2 bits) is 0, show_frame (1 bit) is 1.
+        return sequence && (stillPicture || first >> 4 === 1);
+      }
+    }
+    at += size;
+  }
+  return null;
+}
+
+/** VP9: the first byte of the frame header says. In a superframe, that is the first frame. Null if it is not a VP9 frame. */
+function vp9Key(data: Uint8Array): boolean | null {
+  const head = data[0];
+  if (head === undefined || head >> 6 !== 2) return null;
+  // The marker (2 bits) and the profile (2 bits), with one more bit in profile 3. Then show_existing_frame and frame_type, 0 for a key frame.
+  const bits = (head & 0x30) === 0x30 ? head >> 1 : head >> 2;
+  return (bits & 0x3) === 0;
+}
+
+/** Null for a codec that is not read here, or if the bytes do not say. */
+function codecKey(codec: string, data: Uint8Array): boolean | null {
+  if (codec.startsWith('avc')) return annexBKey(data, false);
+  if (codec.startsWith('hev') || codec.startsWith('hvc')) return annexBKey(data, true);
+  if (codec.startsWith('av01')) return av1Key(data);
+  if (codec.startsWith('vp09') || codec === 'vp9') return vp9Key(data);
+  return null;
+}
+
 /** `rendition` comes from the catalog. With none, or with a codec that is not read here, a frame says nothing. */
 export function analyzeFrame(payload: Uint8Array, rendition: Rendition | undefined): FrameFacts {
   if (rendition?.kind === 'audio') {
@@ -124,10 +186,6 @@ export function analyzeFrame(payload: Uint8Array, rendition: Rendition | undefin
   const stamp = readVarint(payload, 0);
   if (!stamp) return {};
   const facts: FrameFacts = stamp.value <= Number.MAX_SAFE_INTEGER ? { mediaUs: stamp.value } : {};
-  const { codec } = rendition;
-  const avc = codec.startsWith('avc');
-  const hevc = codec.startsWith('hev') || codec.startsWith('hvc');
-  if (!avc && !hevc) return facts;
-  const key = annexBKey(payload.subarray(stamp.next), hevc);
+  const key = codecKey(rendition.codec, payload.subarray(stamp.next));
   return key === null ? facts : { ...facts, key };
 }
