@@ -7,6 +7,8 @@ All notable changes to this project are written here. The format follows
 ## [Unreleased]
 
 ### Added
+- Key frames of AV1 and VP9 video are found too, from the codec in the catalog: in Tracks, the Monitor, recordings and rules on
+  key frames (#10).
 - Messages has a **Source** tab: which code of the app sent a MoQ control message, and which code opened its stream. A click on
   a line opens the file in DevTools (#9).
 - **Monitor** shows the numbers of the browser about each connection, once a second: round-trip time with a chart, packets
