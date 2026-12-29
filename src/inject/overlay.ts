@@ -10,7 +10,8 @@ interface OverlayObject {
 
 export interface Overlay {
   note(info: OverlayObject): void;
-  progress(elapsedMs: number, totalMs: number, ended: boolean): void;
+  /** `waiting`: the replay waits for the player to ask for a recorded track. */
+  progress(elapsedMs: number, totalMs: number, ended: boolean, waiting?: boolean): void;
   /** A new session plays: forget the tracks of the one before. */
   reset(): void;
   remove(): void;
@@ -58,8 +59,8 @@ export function createOverlay(doc: Document, setTimer: (run: () => void, ms: num
       tracks.set(name, info);
       later();
     },
-    progress(elapsed, total, ended) {
-      head = ended ? `Sluice replay ended at ${time(total)}. Holding the last frame.` : `Sluice replay  ${time(elapsed)} / ${time(total)}`;
+    progress(elapsed, total, ended, waiting = false) {
+      head = waiting ? `Sluice replay  ${time(elapsed)} / ${time(total)}  waits: start a recorded track in the player` : ended ? `Sluice replay ended at ${time(total)}. Holding the last frame.` : `Sluice replay  ${time(elapsed)} / ${time(total)}`;
       later();
     },
     reset() {

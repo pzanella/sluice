@@ -664,6 +664,19 @@ describe('what the app asked, in a recording', () => {
     expect(events[0]?.sent).toEqual(Uint8Array.of(2, 3, 5));
     expect(events[1]?.sent).toBeUndefined();
   });
+
+  it('keeps them for a session that closed before the recording stopped, and only for that recording', () => {
+    const recorder = createRecorder(() => 0);
+    const session = { id: 1, url: 'https://x/', startedAt: 0 };
+    recorder.start();
+    recorder.add(session, { kind: 'bidi', streamId: 4, origin: 'local', data: null, fin: false });
+    recorder.sent(1, 4, Uint8Array.of(2, 3));
+    recorder.sessionClosed(session, { closeCode: 0, reason: '' });
+    expect(recorder.stop().events[0]?.sent).toEqual(Uint8Array.of(2, 3));
+    recorder.start();
+    recorder.add(session, { kind: 'bidi', streamId: 4, origin: 'local', data: null, fin: false });
+    expect(recorder.stop().events[0]?.sent).toBeUndefined();
+  });
 });
 
 describe('a replay is not recorded', () => {

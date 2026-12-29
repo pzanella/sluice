@@ -35,6 +35,12 @@ All notable changes to this project are written here. The format follows
   type number, on IETF MoQT sessions.
 
 ### Fixed
+- A replay waits for the player. Its clock stands still until the player asks for a recorded media track, then all of the recording
+  plays at its recorded pace, however late the user starts the player. Before, the data went on with no player, and a player that
+  started in the middle of a group got its frames all at once: it could stay frozen. For moq-lite and IETF MoQT (#46).
+- A replay of IETF MoQT drafts 7 to 16 answers each request of the app when it comes, with the request ID of the app (#46).
+- A recording keeps what the app asked for also when the session closes before **Stop recording**. Before, its replay could not
+  match the requests of the player (#46).
 - The panel follows the DevTools theme when it changes while DevTools is open. Before, it kept the old one (#33).
 - SUBSCRIBE_NAMESPACE (0x50, drafts 18 to 23) is read: the `.moqtrace` export has its request ID and its namespace prefix (#18).
 - The JSON tab of a message shows only the tree. Before, it also showed a piece of code and the same JSON as plain text.

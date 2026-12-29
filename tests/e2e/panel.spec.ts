@@ -194,6 +194,69 @@ test.describe('record and replay', () => {
     expect(live).not.toContain((await gotBy(page))[0]?.[0]);
   });
 
+  test('a moq-lite player that asks for its tracks late gets the whole recording, at its pace', async ({ page, worker, extensionId }) => {
+    test.setTimeout(60_000);
+    /** Asks for the catalog, waits, then asks for video. Returns the time of each video frame of the first groups, from the first one. */
+    const play = (lateMs: number, ms: number) =>
+      page.evaluate(
+        async ({ lateMs, ms }) => {
+          const config = (await (await fetch('config.json')).json()) as { wtPort: number; certHash: string };
+          const hash = Uint8Array.from(config.certHash.match(/../g) ?? [], (byte) => parseInt(byte, 16));
+          const transport = new WebTransport(`https://localhost:${config.wtPort}/moq`, { serverCertificateHashes: [{ algorithm: 'sha-256', value: hash }], protocols: ['moq-lite-04'] } as WebTransportOptions);
+          await transport.ready;
+          const text = (value: string) => [value.length, ...new TextEncoder().encode(value)];
+          const ask = async (id: number, track: string) => {
+            const body = [id, ...text('demo'), ...text(track), 0, 0, 0, 0, 0];
+            const writer = (await transport.createBidirectionalStream()).writable.getWriter();
+            await writer.write(Uint8Array.from([2, body.length, ...body]));
+          };
+          const got: { stream: number; at: number }[] = [];
+          let count = 0;
+          void (async () => {
+            const streams = transport.incomingUnidirectionalStreams.getReader();
+            for (;;) {
+              const { value, done } = await streams.read();
+              if (done) return;
+              const stream = count++;
+              void (async () => {
+                const reader = (value as ReadableStream<Uint8Array>).getReader();
+                for (;;) {
+                  const part = await reader.read();
+                  if (part.done) return;
+                  got.push({ stream, at: performance.now() });
+                }
+              })().catch(() => undefined);
+            }
+          })().catch(() => undefined);
+          await ask(0, 'catalog.json');
+          await new Promise((resolve) => setTimeout(resolve, lateMs));
+          const before = got.length;
+          await ask(1, 'video');
+          await new Promise((resolve) => setTimeout(resolve, ms));
+          transport.close();
+          const video = got.slice(before);
+          return { before, times: video.filter((g) => g.stream === video[0]?.stream).map((g) => Math.round(g.at - (video[0]?.at ?? 0))), streams: new Set(video.map((g) => g.stream)).size };
+        },
+        { lateMs, ms },
+      );
+    await openDemo(page);
+    const panel = await openPanel(page, worker, extensionId);
+    await panel.getByRole('tab', { name: 'Record' }).click();
+    await panel.getByRole('button', { name: 'Start recording' }).click();
+    const live = await play(200, 3300);
+    expect(live.streams).toBeGreaterThan(2);
+    await panel.getByRole('button', { name: 'Stop recording' }).click();
+    await expect(panel.locator('.recording-card')).toHaveCount(1, { timeout: 10_000 });
+    await panel.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(panel.locator('.replay-state')).toContainText('Replay ready');
+    // More than the 5 s that a group can wait.
+    const late = await play(6000, 3500);
+    expect(late.before).toBe(live.before);
+    expect(late.streams).toBeGreaterThanOrEqual(live.streams);
+    // The first group is not a burst.
+    expect((late.times.at(-1) ?? 0) / (live.times.at(-1) ?? 1)).toBeGreaterThan(0.7);
+  });
+
   test('a file that is not a recording is refused', async ({ page, worker, extensionId }) => {
     await openDemo(page);
     const panel = await openPanel(page, worker, extensionId);

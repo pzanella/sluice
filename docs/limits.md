@@ -11,8 +11,9 @@ What Sluice cannot do, or does with limits. The README lists the main ones.
 - **IETF MoQT: what is not read yet.** Messages shows the name and the fields of all the control messages of drafts 7 to 23, on
   a live session and in an opened `.moqtrace` file. Their parameters and track properties are not read, and neither are the
   fields after a filter type (drafts 12 to 14). On moq-lite, the SUBSCRIBE or TRACK that opens a stream is read, and the answers and updates of a SUBSCRIBE; other streams, and requests that the server opens, are not. The moq-lite answers were checked with unit tests and the local server only. The media time of CMAF fragments is not read, so the lag and A/V offset checks
-  of the Monitor have no data on IETF sessions. A replay gives the streams of an IETF session at their recorded time, not
-  after the request of the app: a player much slower than in the recording can miss them.
+  of the Monitor have no data on IETF sessions. A replay waits up to 5 minutes
+  for the app to ask for a recorded track (ADR-70). A track that the recording has no data of does not play: pick the one that was recorded.
+  On drafts 7 to 16, only the first 512 bytes of what the app wrote are in a recording, so a later request is matched by its request ID.
 - **Key frames in LOC.** They are read when the catalog has a `tracks` list with `packaging: loc`, and the frame is not encrypted and has no
   private properties before it. The `loc` container of a moq-lite catalog is not read.
 - **Connection stats need `WebTransport.getStats()`.** Chrome 159 has it only behind the flag for experimental web platform features,

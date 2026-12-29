@@ -1,9 +1,10 @@
 // A session that plays a recording, with no server. It has the shape of the native objects, and the normal wrappers go on top,
 // so rules and the panel work as in a live session. Writes of the app go nowhere (ADR-19).
-import { base64ToBytes, type TraceFile } from '../shared/protocol';
+import { base64ToBytes, type TraceEvent, type TraceFile } from '../shared/protocol';
 import { join, writeQuicVarint } from './moqt/objects';
 import { readRequest, type Request } from './moqt/request';
 import { readVarint } from './moqt/version';
+import { createIetfReplay, type IetfRequest } from './replay-ietf';
 
 /** How well a recorded request answers the request of the app now. 0 = not at all. */
 function matchScore(recorded: Request, now: Request): number {
@@ -56,9 +57,15 @@ function kindOf(names: string): string | null {
   return dot > 0 && dot < track.length - 1 ? `${names.slice(0, names.indexOf('\u0000'))}\u0000${track.slice(dot + 1)}` : null;
 }
 
-/** How long a recorded group waits for the app to ask for its track, and how many bytes of such groups can wait (ADR-59). */
+/** How long a recorded group waits for the app to ask for its track, in the time of the recording, and how many bytes of such groups can wait (ADR-59). */
 const HOLD_FOR_REQUEST_MS = 5000;
 const MAX_HELD_BYTES = 16 * 1024 * 1024;
+/** The clock waits this long for the app to ask for a recorded media track (ADR-70). Then the recording plays with no more waiting. */
+export const MAX_START_WAIT_MS = 5 * 60_000;
+/** From the request of the app to the first data of its track, as from a server that is near: the answer comes first. */
+const ANSWER_MS = 20;
+/** A track that starts this much before the one that the app asked for is still played with it: audio starts a bit before video. */
+const LEAD_MS = 1000;
 
 /** With no write, a stream of the app gets a recorded stream in the order of opening after this. */
 const BIND_WAIT_MS = 300;
@@ -83,7 +90,8 @@ export interface ReplaySession {
   createBidirectionalStream(): WebTransportBidirectionalStream;
   createUnidirectionalStream(): WritableStream;
   close(info?: WebTransportCloseInfo): void;
-  progress(): { elapsedMs: number; totalMs: number; ended: boolean };
+  /** `waiting`: the clock stands still until the app asks for a recorded track. */
+  progress(): { elapsedMs: number; totalMs: number; ended: boolean; waiting?: boolean };
 }
 
 const makeBytes = (): { stream: ReadableStream<Uint8Array>; controller: ReadableByteStreamController } => {
@@ -132,6 +140,14 @@ export function createReplaySession(trace: TraceFile, env: ReplayEnv): ReplaySes
   for (const event of trace.events) {
     if (event.origin === 'local' && event.streamId !== null && event.sent && !asked.has(event.streamId)) asked.set(event.streamId, base64ToBytes(event.sent));
   }
+  const byRequest = asked.size > 0;
+  const ietf = lite || !byRequest ? null : createIetfReplay(trace);
+  /** The first message of a stream of the app. An IETF SUBSCRIBE (draft 17 and later) gets the names of its track, as in moq-lite. */
+  const readFirst = (bytes: Uint8Array): Request & { ietf?: IetfRequest } => {
+    const request = readRequest(bytes, lite);
+    const first = ietf && !ietf.oneStream ? ietf.first(bytes) : null;
+    return first ? { ...request, names: first.names, ietf: first } : request;
+  };
   interface Slot {
     id: number;
     request: Request | null;
@@ -150,7 +166,7 @@ export function createReplaySession(trace: TraceFile, env: ReplayEnv): ReplaySes
     const made = makeBytes();
     open.set(id, made.controller);
     const sent = asked.get(id);
-    slots.push({ id, request: sent ? readRequest(sent, lite) : null, stream: made.stream, used: false, given: [], givenBytes: 0, copies: [], ended: false });
+    slots.push({ id, request: sent ? readFirst(sent) : null, stream: made.stream, used: false, given: [], givenBytes: 0, copies: [], ended: false });
   }
   const slotById = new Map(slots.map((slot) => [slot.id, slot]));
   /** Recorded subscribe ID to the ID the app uses now, for moq-lite group headers. */
@@ -175,6 +191,36 @@ export function createReplaySession(trace: TraceFile, env: ReplayEnv): ReplaySes
     }
     for (const track of trace.summary?.tracks ?? []) if (track.alias !== undefined && media.get(track.alias) === null) media.set(track.alias, track.name);
   }
+
+  /** The recorded request (moq-lite: subscribe ID) that the start of a uni stream, or a datagram, belongs to. Null: play it at its time. */
+  const ownerOf = (event: TraceEvent): number | null => {
+    if (!byRequest || !event.data) return null;
+    if (ietf) return ietf.ownerOf(event);
+    return lite && event.kind === 'uni' ? (readGroupHeader(base64ToBytes(event.data))?.id ?? null) : null;
+  };
+  /** The first event of each uni stream, and each datagram, with its owner. */
+  const owners = new Map<TraceEvent, number>();
+  {
+    const seen = new Set<number>();
+    for (const event of trace.events) {
+      if (event.kind === 'bidi') continue;
+      if (event.kind === 'uni') {
+        if (event.streamId === null || seen.has(event.streamId)) continue;
+        seen.add(event.streamId);
+      }
+      const owner = ownerOf(event);
+      if (owner !== null) owners.set(event, owner);
+    }
+  }
+  const withData = new Set(owners.values());
+  /** What a recorded request asks for. Null when the recording does not say. */
+  const trackKey = (recorded: number): string | null => (lite ? (media.get(recorded) ?? null) : (ietf?.request(recorded)?.key ?? null));
+  /** Names that only the app of now gave: a recording keeps only the first bytes of a control stream. */
+  const appTracks = new Map<number, string>();
+  const isCatalog = (recorded: number): boolean =>
+    ((lite ? media.get(recorded) : ietf?.request(recorded)?.track) ?? appTracks.get(recorded) ?? '').includes('catalog');
+  /** IETF: the alias that the app knows for a recorded SUBSCRIBE. */
+  const aliases = new Map<number, number>();
   /** A recorded subscription with groups, of a track of the same kind (`1.avc3` for `0.avc3`). One that no request has yet comes first. */
   const mediaLike = (names: string): number | null => {
     const kind = extOf(trackOf(names));
@@ -190,6 +236,16 @@ export function createReplaySession(trace: TraceFile, env: ReplayEnv): ReplaySes
    * that changes quality.
    */
   const sameKind = (recorded: number): number | null => {
+    // The same track asked twice in the recording (the user stopped the player and started it): the app now asked once.
+    const key = trackKey(recorded);
+    if (key !== null && !isCatalog(recorded)) {
+      const twin = [...ids.keys()].filter((id) => id !== recorded && trackKey(id) === key).at(-1);
+      if (twin !== undefined) {
+        const alias = aliases.get(twin);
+        if (alias !== undefined) aliases.set(recorded, alias);
+        return ids.get(twin) as number;
+      }
+    }
     const track = media.get(recorded);
     const kind = track ? extOf(track) : null;
     if (kind === null) return null;
@@ -197,8 +253,22 @@ export function createReplaySession(trace: TraceFile, env: ReplayEnv): ReplaySes
     for (const [id, appKind] of appKinds) if (appKind === kind) found = id;
     return found;
   };
-  /** Set below: gives the app the groups that waited for its request. */
-  let releaseHeld: (recorded: number) => void = () => undefined;
+  /** The app has a new ID for a recorded request. The recorded tracks that go to the same subscription follow it. */
+  const setId = (recorded: number, id: number): void => {
+    const old = ids.get(recorded);
+    if (old !== undefined) for (const [other, value] of ids) if (value === old) ids.set(other, id);
+    ids.set(recorded, id);
+  };
+  /** Set below: the app asked for what this recorded request asked. */
+  let onAsk: (recorded: number) => void = () => undefined;
+  /** IETF: the app asked now, with its own request ID, for what a recorded request asked. */
+  const askIetf = (recorded: number, now: IetfRequest): void => {
+    setId(recorded, now.id);
+    if (now.track !== null) appTracks.set(recorded, now.track);
+    const alias = now.alias ?? ietf?.aliasOf(recorded) ?? null;
+    if (alias !== null) aliases.set(recorded, alias);
+    onAsk(recorded);
+  };
   const pair = (readable: ReadableStream<Uint8Array>, writable: WritableStream = new WritableStream()): WebTransportBidirectionalStream =>
     ({ readable, writable }) as unknown as WebTransportBidirectionalStream;
   /** Streams of the app that wait for a recorded stream, or got none: they close at the end. */
@@ -216,11 +286,16 @@ export function createReplaySession(trace: TraceFile, env: ReplayEnv): ReplaySes
       const slot = free[0];
       return slot ? { slot, again: false } : null;
     }
-    const now = readRequest(bytes, lite);
+    const now = readFirst(bytes);
     let best: Slot | null = null;
     let bestScore = 0;
     for (const slot of free) {
-      const score = slot.request ? matchScore(slot.request, now) : 0;
+      let score = slot.request ? matchScore(slot.request, now) : 0;
+      // Drafts 7 to 16 have one control stream, and a setup can hold no text to compare.
+      if (slot === controlSlot && slot.request?.type === now.type) score = Math.max(score, 1);
+      // The same request made twice in the recording: the one that has data comes first.
+      const recorded = slot.request?.subscribeId ?? ietf?.onStream(slot.id)?.id;
+      if (score > 0 && recorded != null && withData.has(recorded)) score += 0.1;
       if (score > bestScore) {
         best = slot;
         bestScore = score;
@@ -249,19 +324,58 @@ export function createReplaySession(trace: TraceFile, env: ReplayEnv): ReplaySes
     }
     const map = (recorded: number): void => {
       if (now.subscribeId === null) return;
-      ids.set(recorded, now.subscribeId);
+      setId(recorded, now.subscribeId);
       const kind = now.names === null ? null : extOf(trackOf(now.names));
       if (kind !== null) {
         appKinds.delete(now.subscribeId);
         appKinds.set(now.subscribeId, kind);
       }
-      // After the answer on the request stream, as from a server.
-      env.setTimeout(() => releaseHeld(recorded), 0);
+      onAsk(recorded);
     };
     if (instead !== null) map(instead);
     if (!best) return null;
+    answerNow(best.id);
+    const recordedIetf = ietf && !ietf.oneStream ? ietf.onStream(best.id) : undefined;
+    if (recordedIetf && now.ietf) askIetf(recordedIetf.id, now.ietf);
     if (best.request?.subscribeId != null && best.request.subscribeId !== instead) map(best.request.subscribeId);
     return { slot: best, again };
+  };
+
+  /** Set below: gives the recorded answer on a stream of the app now, also when its time has not come. */
+  let answerNow: (slotId: number) => void = () => undefined;
+
+  /** Drafts 7 to 16: the recorded answers to each request, and how many of them their time has come for. */
+  const answers = new Map<number, { raws: Uint8Array<ArrayBuffer>[]; due: number }>();
+  if (ietf?.oneStream) {
+    for (const event of trace.events) {
+      for (const { raw, answers: id } of ietf.messages(event) ?? []) {
+        if (id === null) continue;
+        const entry = answers.get(id) ?? { raws: [], due: 0 };
+        entry.raws.push(raw);
+        answers.set(id, entry);
+      }
+    }
+  }
+  const controlSlot = ietf?.oneStream ? slots[0] : undefined;
+  const answer = (raw: Uint8Array<ArrayBuffer>, id: number): void => {
+    try {
+      if (controlSlot && ietf) open.get(controlSlot.id)?.enqueue(ietf.answerFor(raw, id));
+    } catch {
+      // The app cancelled it.
+    }
+  };
+  /** Drafts 7 to 16: each new request of the app gets its recorded answer, with the request ID of the app. */
+  const readControl = (chunk: Uint8Array): void => {
+    for (const now of ietf?.wrote(chunk) ?? []) {
+      const recorded = ietf?.match(now, (id) => (ids.has(id) ? 0 : 2) + (withData.has(id) ? 1 : 0)) ?? null;
+      if (recorded === null) continue;
+      const entry = answers.get(recorded);
+      if (entry) {
+        entry.due = Math.max(entry.due, 1);
+        for (const raw of entry.raws.slice(0, entry.due)) answer(raw, now.id);
+      }
+      askIetf(recorded, now);
+    }
   };
 
   /** A stream of the app: it gets the recorded stream that answers what it writes first (ADR-43). */
@@ -320,17 +434,17 @@ export function createReplaySession(trace: TraceFile, env: ReplayEnv): ReplaySes
     let settle: ReturnType<typeof setTimeout> | null = null;
     const writable = new WritableStream<Uint8Array>({
       write(chunk) {
+        if (ietf?.oneStream) readControl(chunk);
         if (chosen) return;
         written = join([written, chunk]).slice(0, 4096);
         if (settle !== null) env.clearTimeout(settle);
-        const request = readRequest(written, lite);
+        const request = readFirst(written);
         if (request.names !== null || written.length >= 4096) choose(written);
         else settle = env.setTimeout(() => choose(written), SETTLE_MS);
       },
     });
     return pair(readable, writable);
   };
-  const byRequest = asked.size > 0;
 
   let timer: ReturnType<typeof setTimeout> | null = null;
   let ended = false;
@@ -342,7 +456,7 @@ export function createReplaySession(trace: TraceFile, env: ReplayEnv): ReplaySes
     if (ended) return;
     ended = true;
     if (timer !== null) env.clearTimeout(timer);
-    for (const entry of held.values()) env.clearTimeout(entry.timer);
+    if (waitTimer !== null) env.clearTimeout(waitTimer);
     held.clear();
     closeBytes(datagram.controller);
     for (const controller of open.values()) closeBytes(controller);
@@ -357,33 +471,33 @@ export function createReplaySession(trace: TraceFile, env: ReplayEnv): ReplaySes
     finishClosed(info);
   };
 
-  /** Streams that got their first bytes: only those carry a group header. */
-  const started = new Set<number>();
   /**
-   * moq-lite group streams of a recorded subscription that the app has not made now (ADR-59). They wait for it: the start of a
-   * recording plays in a few ms, so the first groups can come before the player asked for the track, and a video group lost at
-   * the start is a key frame lost. If the app does not ask in time, they never go to it: their subscribe ID can be the ID of
-   * another track now (a player that starts on another quality), and the decoder would get two tracks.
+   * Group streams of a recorded subscription that the app has not made now (ADR-59). They wait for it: a video group lost at the
+   * start is a key frame lost. If the app does not ask in time, they never go to it: their subscribe ID can be the ID of another
+   * track now (a player that starts on another quality), and the decoder would get two tracks. A catalog waits with no limit: it
+   * is small, and a user can pick another broadcast late.
    */
-  const held = new Map<number, { recorded: number; events: TraceFile['events']; timer: ReturnType<typeof setTimeout> }>();
+  const held = new Map<number, { recorded: number; events: TraceEvent[]; at: number }>();
   let heldBytes = 0;
   /** Group streams that waited too long: the rest of them is dropped too. */
   const unasked = new Set<number>();
-  const hold = (id: number, recorded: number, event: TraceFile['events'][number]): void => {
+  const hold = (id: number, recorded: number, event: TraceEvent): void => {
     const size = event.data?.length ?? 0;
     if (heldBytes + size > MAX_HELD_BYTES) {
       if (!event.fin) unasked.add(id);
       return;
     }
     heldBytes += size;
-    const timer = env.setTimeout(() => {
-      const entry = held.get(id);
-      if (!entry) return;
+    held.set(id, { recorded, events: [event], at: event.t });
+  };
+  /** Forgets the media groups that wait since before this time of the recording. */
+  const dropHeld = (before: number): void => {
+    for (const [id, entry] of held) {
+      if (entry.at >= before || isCatalog(entry.recorded)) continue;
       held.delete(id);
       for (const e of entry.events) heldBytes -= e.data?.length ?? 0;
       if (!entry.events.some((e) => e.fin)) unasked.add(id);
-    }, HOLD_FOR_REQUEST_MS);
-    held.set(id, { recorded, events: [event], timer });
+    }
   };
   /** The app asked for a recorded subscription: its groups that waited go to the app now, in order. */
   const release = (recorded: number): void => {
@@ -396,17 +510,47 @@ export function createReplaySession(trace: TraceFile, env: ReplayEnv): ReplaySes
         ids.set(entry.recorded, target);
       }
       held.delete(id);
-      env.clearTimeout(entry.timer);
       for (const e of entry.events) heldBytes -= e.data?.length ?? 0;
       for (const e of entry.events) play(e);
     }
   };
-  releaseHeld = release;
-  const play = (event: TraceFile['events'][number]): void => {
+  /** With the IDs that the app uses now. */
+  const withIds = (event: TraceEvent, bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> => {
+    const owner = owners.get(event);
+    const id = owner === undefined ? undefined : ids.get(owner);
+    if (owner === undefined || id === undefined) return bytes;
+    return ietf ? ietf.rewrite(bytes, id, aliases.get(owner) ?? null) : rewriteGroupHeader(bytes, ids);
+  };
+  /** The app did not ask for the track of this event. A subscription of the same kind takes it, if there is one. */
+  const notAsked = (event: TraceEvent): boolean => {
+    const owner = owners.get(event);
+    if (owner === undefined || ids.has(owner)) return false;
+    const target = sameKind(owner);
+    if (target !== null) ids.set(owner, target);
+    return target === null;
+  };
+  /** Drafts 7 to 16: an answer goes to the app only if the app asked. The other messages go at their time. */
+  const playControl = (parts: { raw: Uint8Array<ArrayBuffer>; answers: number | null }[], last: ReadableByteStreamController | null): void => {
+    for (const { raw, answers: recorded } of parts) {
+      const entry = recorded === null ? undefined : answers.get(recorded);
+      if (!entry || recorded === null) {
+        if (controlSlot) open.get(controlSlot.id)?.enqueue(raw.slice());
+        continue;
+      }
+      const at = entry.raws.indexOf(raw);
+      const id = ids.get(recorded);
+      // One that the app already has came with its request.
+      if (at < entry.due) continue;
+      entry.due = at + 1;
+      if (id !== undefined) answer(raw, id);
+    }
+    if (last) closeBytes(last);
+  };
+  const play = (event: TraceEvent): void => {
     if (event.kind === 'datagram') {
-      if (event.data) {
+      if (event.data && (freeRun || !notAsked(event))) {
         try {
-          datagram.controller.enqueue(base64ToBytes(event.data));
+          datagram.controller.enqueue(withIds(event, base64ToBytes(event.data)));
         } catch {
           // The app cancelled it.
         }
@@ -425,14 +569,8 @@ export function createReplaySession(trace: TraceFile, env: ReplayEnv): ReplaySes
       return;
     }
     let controller = open.get(id);
-    if (!controller && lite && byRequest && event.kind === 'uni') {
-      const header = event.data ? readGroupHeader(base64ToBytes(event.data)) : null;
-      if (header && !ids.has(header.id)) {
-        const target = sameKind(header.id);
-        if (target === null) return hold(id, header.id, event);
-        ids.set(header.id, target);
-      }
-    }
+    // An IETF app that never asked in a way that Sluice reads gets all of it, once the clock has waited long enough.
+    if (!controller && !(ietf && freeRun) && notAsked(event)) return hold(id, owners.get(event) as number, event);
     if (!controller) {
       const made = makeBytes();
       controller = made.controller;
@@ -446,9 +584,9 @@ export function createReplaySession(trace: TraceFile, env: ReplayEnv): ReplaySes
     }
     try {
       if (event.data) {
-        let bytes = base64ToBytes(event.data);
-        if (lite && ids.size > 0 && event.kind === 'uni' && !started.has(id)) bytes = rewriteGroupHeader(bytes, ids);
-        started.add(id);
+        const parts = ietf?.messages(event);
+        if (parts) return playControl(parts, event.fin ? controller : null);
+        const bytes = withIds(event, base64ToBytes(event.data));
         const slot = slotById.get(id);
         if (slot) {
           if (slot.givenBytes < MAX_GIVEN_BYTES) {
@@ -480,17 +618,56 @@ export function createReplaySession(trace: TraceFile, env: ReplayEnv): ReplaySes
     }
   };
 
-  const start = env.now();
+  let start = env.now();
   let next = 0;
   let done = false;
   const totalMs = trace.events.at(-1)?.t ?? 0;
+  /** Events that played before their time. */
+  const early = new Set<TraceEvent>();
+  /** 1: the app asked for a catalog that has data in the recording. 2: for a media track. The clock never waits again after that. */
+  let reached = 0;
+  /** The clock waited for too long: it does not wait any more. */
+  let freeRun = false;
+  /** The time in the recording where the clock stands still, or null when it runs. */
+  let pausedAt: number | null = null;
+  /** Media that no track asked for is not kept from before this time: the clock went past it. */
+  let skipBefore = 0;
+  let waitTimer: ReturnType<typeof setTimeout> | null = null;
+  const levelOf = (recorded: number): number => (isCatalog(recorded) ? 1 : 2);
+  /**
+   * The next data is of a track that the app did not ask for, and the app has no track to play yet (ADR-70). A user can start the
+   * player late: the recording waits for it, and all of it plays at its recorded pace. Data given late and all at once can stop a player.
+   */
+  const mustWait = (event: TraceEvent): boolean => {
+    if (freeRun || reached === 2) return false;
+    const owner = owners.get(event);
+    return owner !== undefined && !ids.has(owner) && !early.has(event) && levelOf(owner) > reached;
+  };
+  const resume = (at: number): void => {
+    if (ended || pausedAt === null) return;
+    pausedAt = null;
+    if (waitTimer !== null) env.clearTimeout(waitTimer);
+    waitTimer = null;
+    start = env.now() - at;
+    step();
+  };
   const step = (): void => {
     timer = null;
-    if (ended) return;
+    if (ended || pausedAt !== null) return;
     const elapsed = env.now() - start;
-    while (next < trace.events.length && (trace.events[next]?.t ?? 0) <= elapsed) {
-      play(trace.events[next] as TraceFile['events'][number]);
+    for (let event = trace.events[next]; event && event.t <= elapsed; event = trace.events[next]) {
+      if (mustWait(event)) {
+        const { t } = event;
+        pausedAt = t;
+        waitTimer = env.setTimeout(() => {
+          freeRun = true;
+          resume(t);
+        }, MAX_START_WAIT_MS);
+        return;
+      }
       next++;
+      if (held.size > 0) dropHeld(Math.max(skipBefore, event.t - HOLD_FOR_REQUEST_MS));
+      if (!early.has(event)) play(event);
     }
     const upcoming = trace.events[next];
     if (upcoming) {
@@ -503,6 +680,46 @@ export function createReplaySession(trace: TraceFile, env: ReplayEnv): ReplaySes
       done = true;
       env.onEnd?.();
     }
+  };
+  /** Plays these events of the recording now, if their time has not come. */
+  const playEarly = (events: TraceEvent[]): void => {
+    for (const event of events) {
+      if (early.has(event)) continue;
+      early.add(event);
+      play(event);
+    }
+  };
+  answerNow = (slotId) => {
+    if (ietf?.oneStream || ended) return;
+    const slot = slotById.get(slotId);
+    if (!slot || slot.givenBytes > 0) return;
+    const coming = trace.events.slice(next).filter((event) => event.streamId === slotId && event.kind === 'bidi' && event.data);
+    const at = coming[0]?.t ?? 0;
+    playEarly(coming.filter((event, i) => i === 0 || (event.t - at <= ANSWER_MS && !event.fin)));
+  };
+  onAsk = (recorded) => {
+    env.setTimeout(() => {
+      if (ended) return;
+      release(recorded);
+      if (!withData.has(recorded)) return;
+      reached = Math.max(reached, levelOf(recorded));
+      if (levelOf(recorded) === 1) {
+        // The app needs the catalog to go on, and the clock can wait for what the app does next.
+        const first = trace.events.slice(next).find((event) => owners.get(event) === recorded);
+        const streams = new Set(trace.events.slice(next).filter((event) => first && owners.get(event) === recorded && event.t - first.t <= LEAD_MS).map((event) => event.streamId));
+        playEarly(trace.events.slice(next).filter((event) => event.kind === 'uni' && streams.has(event.streamId)));
+      }
+      if (pausedAt === null) return;
+      const event = trace.events[next];
+      if (!event || mustWait(event)) return;
+      // The track can start later in the recording than the one the clock waits at: go to its start.
+      const from = reached === 2 ? trace.events.slice(next).find((event) => owners.has(event) && !notAsked(event)) : undefined;
+      if (from) {
+        dropHeld(from.t - LEAD_MS);
+        skipBefore = from.t - LEAD_MS;
+      }
+      resume(from?.t ?? pausedAt);
+    }, ANSWER_MS);
   };
   // Not now: the app must first get the object.
   timer = env.setTimeout(step, 0);
@@ -533,6 +750,6 @@ export function createReplaySession(trace: TraceFile, env: ReplayEnv): ReplaySes
     close(info) {
       end({ closeCode: info?.closeCode ?? 0, reason: info?.reason ?? '' });
     },
-    progress: () => ({ elapsedMs: Math.min(env.now() - start, totalMs), totalMs, ended: done || ended }),
+    progress: () => ({ elapsedMs: Math.min(pausedAt ?? env.now() - start, totalMs), totalMs, ended: done || ended, waiting: pausedAt !== null && !ended }),
   };
 }
