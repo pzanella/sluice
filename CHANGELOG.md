@@ -35,6 +35,8 @@ All notable changes to this project are written here. The format follows
   type number, on IETF MoQT sessions.
 
 ### Fixed
+- The box on the page during a replay has one line for a track with no known name, with its alias. Before, it showed the group
+  number, with a new line for each group (#45).
 - A replay waits for the player. Its clock stands still until the player asks for a recorded media track, then all of the recording
   plays at its recorded pace, however late the user starts the player. Before, the data went on with no player, and a player that
   started in the middle of a group got its frames all at once: it could stay frozen. For moq-lite and IETF MoQT (#46).
