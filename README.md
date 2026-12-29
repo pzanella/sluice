@@ -115,7 +115,7 @@ Step by step, with scenario files that you can import: [docs/guide/recipes.md](d
 - **Only the app sees a change.** The server, QUIC and congestion control do not change. A proxy can shape the real network.
 - **A replay is not the real server.** What the app sends goes nowhere. A recording can hold private data.
 - **A page can see that Sluice runs**, and a page with a strict `worker-src` CSP keeps its workers native.
-- **Chromium only**, tested on version 156.
+- **Chromium only**, tested on versions 156 and 159.
 
 All limits: [docs/limits.md](docs/limits.md).
 
@@ -125,15 +125,15 @@ What each part was checked with, so you know how far to trust it.
 
 | Part | Checked with | Not yet checked |
 |---|---|---|
-| IETF MoQT draft 22: streams and track names | A real server, unit tests | |
-| IETF MoQT draft 18: streams, fetch streams, the catalog, record and replay | A real server and player (CMAF), unit tests | |
-| IETF MoQT drafts 14 and 16: streams, the catalog, record and replay | Public relays, with a reader in a worker and a player in the page (CMAF) | |
+| IETF MoQT draft 22: streams, track names, key frames (LOC and CMAF), record and replay | A real server and player, unit tests | VP9 with a real server |
+| IETF MoQT draft 18: streams, fetch streams, the catalog, record and replay | A real server and player (LOC and CMAF), unit tests | |
+| IETF MoQT drafts 14 and 16: streams, the catalog, record and replay | Public relays, with a reader in a worker and a player in the page (CMAF) | The replay of v0.11.0, which waits for the player: unit tests only |
 | IETF MoQT drafts 7 to 23: SUBSCRIBE, SUBSCRIBE_OK, objects on streams and datagrams | IETF test vectors, unit tests | Real servers on drafts other than 14, 16, 18 and 22; object datagrams with a real server |
 | IETF MoQT drafts 11 to 23: FETCH and fetch streams | The draft texts, unit tests | Real servers on drafts other than 18 |
-| moq-lite 3 to 6 | The local test server (moq-lite 4), unit tests | |
+| moq-lite 3 to 6 | The local test server (moq-lite 4), unit tests | Record and replay with a public player |
 | `.moqtrace` files | A shared corpus with captures of real sessions | |
 | Rules, record and replay, Monitor, workers, popup | e2e tests with the extension in Chromium | |
-| Browsers | Chromium 156 | Older Chromium, Firefox, Safari |
+| Browsers | Chromium 156 and 159 | Older Chromium, Firefox, Safari |
 
 ## Commands
 

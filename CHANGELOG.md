@@ -6,6 +6,8 @@ All notable changes to this project are written here. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-29
+
 ### Added
 - Key frames of LOC tracks (`packaging: loc` in the catalog) are found, for H.264, H.265, AV1 and VP9. H.264 and H.265 frames with
   lengths in place of start codes are read too (#43).
@@ -46,6 +48,9 @@ All notable changes to this project are written here. The format follows
 - The panel follows the DevTools theme when it changes while DevTools is open. Before, it kept the old one (#33).
 - SUBSCRIBE_NAMESPACE (0x50, drafts 18 to 23) is read: the `.moqtrace` export has its request ID and its namespace prefix (#18).
 - The JSON tab of a message shows only the tree. Before, it also showed a piece of code and the same JSON as plain text.
+
+### Changed
+- Dev tools updated, with a security fix of `minimatch`. Nothing changes in the extension.
 
 ## [0.10.0] - 2026-12-03
 
