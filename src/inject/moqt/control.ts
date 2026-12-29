@@ -204,6 +204,8 @@ export interface IetfTracker {
    * another track: what the frame says (key frame), with its rendition from the catalog, so audio has no key frames.
    */
   object(info: MoqtObjectInfo, payload: Uint8Array): FrameFacts;
+  /** Is this the start of a key frame? `payload` can be only the first bytes of the frame, and `size` is the size of all of it. */
+  startsWithKey(track: string | undefined, payload: Uint8Array, size: number): boolean;
   /** Called each time a track alias gets its name: objects can come before the answer that names their alias. */
   onName(listener: (alias: number, name: string) => void): void;
 }
@@ -614,6 +616,7 @@ export function createIetfTracker(draft: number, onMessage?: (message: ControlMe
       onCatalog?.(namespace, json);
       return {};
     },
+    startsWithKey: (track, payload, size) => analyzeFrame(payload, track === undefined ? undefined : renditions.get(track), size).key === true,
     onName: (listener) => {
       nameListener = listener;
     },

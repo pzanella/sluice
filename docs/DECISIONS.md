@@ -209,7 +209,7 @@ draft 15 an object can take its IDs from the object before it.
 
 **ADR-62 — An IETF recording starts each track where a player can start.** In IETF MoQT a group is many subgroup streams, and a
 group can last tens of seconds. A recording that starts in the middle of a session begins each track at the first new subgroup
-stream whose first frame is a key frame (read from the CMAF `moof`, or from the H.264 or H.265 bytes), so it holds what came
+stream whose first frame is a key frame (read from the CMAF `moof`, or from the bytes of a LOC frame), so it holds what came
 after Start and nothing before it. When the frames of a track do not say, it begins at the next group. Subgroup streams are
 media, so they are never in the start of the session; a catalog track, a fetch stream and a stream whose first object is a
 CMAF init segment (`ftyp` or `moov`) or a JSON object (a catalog that came before the SUBSCRIBE_OK that names it) are: a player that has no init segment does not start.
@@ -246,3 +246,8 @@ message can reach it, and a constructor cannot wait. So the bridge writes a smal
 replay options, no recording) and reloads; the page script reads it once at `document_start`, and a session to that place becomes a
 replay that starts when the recording arrives. The service worker keeps the recording for that one reload: only for the same site,
 for 60 s, up to 64 MiB, and only while the panel is open. If it does not come, the session fails and never goes to the real server.
+
+**ADR-69 — H.264 and H.265 frames: lengths first, then start codes.** A frame has either a length of 4 bytes or a start code before each
+NAL unit, and the catalog does not always say which. A unit of 256 to 511 bytes has a length that starts with `00 00 01`, as a start
+code does. So the lengths count only if they end where the frame ends, and start codes are the second try. In a recording only the
+first bytes of a frame can be there, so the size of the whole object is used.

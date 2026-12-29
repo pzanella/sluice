@@ -4,6 +4,8 @@ import { readVarint } from './version';
 
 const SCAN_BYTES = 16 * 1024;
 const NON_SYNC = 0x10000;
+/** Far more than an encoder makes for one frame. */
+const MAX_NAL_UNITS = 512;
 const OBU_SEQUENCE_HEADER = 1;
 const OBU_FRAME_HEADER = 3;
 const OBU_FRAME = 6;
@@ -92,22 +94,46 @@ function moofKey(data: Uint8Array): boolean | null {
   return null;
 }
 
+/** What the first byte of a NAL unit says: a key frame, another picture, or null for a unit that is not a picture. */
+function nalKey(head: number, hevc: boolean): boolean | null {
+  if (hevc) {
+    const type = (head >> 1) & 0x3f;
+    return type >= 16 && type <= 21 ? true : type <= 9 ? false : null;
+  }
+  const type = head & 0x1f;
+  return type === 5 ? true : type >= 1 && type <= 4 ? false : null;
+}
+
+/**
+ * NAL units with a length of 4 bytes before each one: the first picture says. Null if there is none, or if the lengths do not end
+ * where the frame ends: a unit of 256 to 511 bytes starts as a start code of 3 bytes does, so only the whole chain tells them apart.
+ * `total` is the size of the frame, which can be more than what is in `data`.
+ */
+function lengthPrefixedKey(data: Uint8Array, hevc: boolean, total: number): boolean | null {
+  let key: boolean | null = null;
+  let at = 0;
+  for (let units = 0; at + 4 < data.length; units++) {
+    const size = (data[at] as number) * 2 ** 24 + (((data[at + 1] as number) << 16) | ((data[at + 2] as number) << 8) | (data[at + 3] as number));
+    const head = data[at + 4] as number;
+    // A length of 1 is a start code. The first bit of a NAL unit is always 0.
+    if (size < 2 || head & 0x80 || at + 4 + size > total || units >= MAX_NAL_UNITS) return null;
+    key ??= nalKey(head, hevc);
+    at += 4 + size;
+  }
+  return at === total || data.length < total ? key : null;
+}
+
+/** H.264 and H.265, with lengths or with start codes. */
+const nalUnitsKey = (data: Uint8Array, hevc: boolean, total: number): boolean | null => lengthPrefixedKey(data, hevc, total) ?? annexBKey(data, hevc);
+
 /** Annex-B: the first picture NAL unit says. Null if none is in the bytes that were read. */
 function annexBKey(data: Uint8Array, hevc: boolean): boolean | null {
   const end = Math.min(data.length, SCAN_BYTES) - 3;
   for (let at = 0; at < end; at++) {
     if (data[at] !== 0 || data[at + 1] !== 0 || data[at + 2] !== 1) continue;
-    const head = data[at + 3] as number;
+    const key = nalKey(data[at + 3] as number, hevc);
+    if (key !== null) return key;
     at += 2;
-    if (hevc) {
-      const type = (head >> 1) & 0x3f;
-      if (type >= 16 && type <= 21) return true;
-      if (type <= 9) return false;
-    } else {
-      const type = head & 0x1f;
-      if (type === 5) return true;
-      if (type >= 1 && type <= 4) return false;
-    }
   }
   return null;
 }
@@ -163,16 +189,16 @@ function vp9Key(data: Uint8Array): boolean | null {
 }
 
 /** Null for a codec that is not read here, or if the bytes do not say. */
-function codecKey(codec: string, data: Uint8Array): boolean | null {
-  if (codec.startsWith('avc')) return annexBKey(data, false);
-  if (codec.startsWith('hev') || codec.startsWith('hvc')) return annexBKey(data, true);
+function codecKey(codec: string, data: Uint8Array, total: number): boolean | null {
+  if (codec.startsWith('avc')) return nalUnitsKey(data, false, total);
+  if (codec.startsWith('hev') || codec.startsWith('hvc')) return nalUnitsKey(data, true, total);
   if (codec.startsWith('av01')) return av1Key(data);
   if (codec.startsWith('vp09') || codec === 'vp9') return vp9Key(data);
   return null;
 }
 
-/** `rendition` comes from the catalog. With none, or with a codec that is not read here, a frame says nothing. */
-export function analyzeFrame(payload: Uint8Array, rendition: Rendition | undefined): FrameFacts {
+/** `rendition` comes from the catalog. With none, or with a codec that is not read here, a frame says nothing. `total`: the size of the frame, when `payload` is only its first bytes. */
+export function analyzeFrame(payload: Uint8Array, rendition: Rendition | undefined, total = payload.length): FrameFacts {
   if (rendition?.kind === 'audio') {
     // Audio has no key frames, but the legacy container gives it a timestamp too, for latency and A/V drift (ADR-50).
     if (rendition.container !== 'legacy') return {};
@@ -181,11 +207,15 @@ export function analyzeFrame(payload: Uint8Array, rendition: Rendition | undefin
   }
   const moof = cmafKey(payload.subarray(0, SCAN_BYTES));
   if (moof !== null) return { key: moof };
+  if (rendition?.bareFrames) {
+    const key = codecKey(rendition.codec, payload, total);
+    return key === null ? {} : { key };
+  }
   if (!rendition || rendition.container !== 'legacy') return {};
   // A timestamp in microseconds, then the frame.
   const stamp = readVarint(payload, 0);
   if (!stamp) return {};
   const facts: FrameFacts = stamp.value <= Number.MAX_SAFE_INTEGER ? { mediaUs: stamp.value } : {};
-  const key = codecKey(rendition.codec, payload.subarray(stamp.next));
+  const key = codecKey(rendition.codec, payload.subarray(stamp.next), total - stamp.next);
   return key === null ? facts : { ...facts, key };
 }

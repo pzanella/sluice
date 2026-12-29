@@ -212,6 +212,18 @@ describe('IETF frame facts', () => {
     expect(tracker.object({ trackAlias: 2, group: 0, subgroup: 0, object: 0, track: 'video' }, keyFragment)).toEqual({ key: true });
     expect(tracker.object({ trackAlias: 3, group: 0, subgroup: 0, object: 0, track: 'audio' }, keyFragment)).toEqual({});
   });
+
+  it('says a key frame on a LOC track, also from the first bytes of a stream', () => {
+    const tracker = createIetfTracker(22, undefined, () => undefined);
+    const catalog = JSON.stringify({ tracks: [{ name: 'video', role: 'video', codec: 'avc3.4D401F', packaging: 'loc' }] });
+    // A parameter set of 2 bytes, then a key frame of 6 bytes.
+    const frame = Uint8Array.of(0, 0, 0, 2, 0x67, 1, 0, 0, 0, 6, 0x65, 1, 2, 3, 4, 5);
+    expect(tracker.startsWithKey('video', frame, frame.length)).toBe(false);
+    tracker.object({ trackAlias: 1, group: 0, subgroup: 0, object: 0, track: 'catalog' }, new TextEncoder().encode(catalog));
+    expect(tracker.object({ trackAlias: 2, group: 0, subgroup: 0, object: 0, track: 'video' }, frame)).toEqual({ key: true });
+    expect(tracker.startsWithKey('video', frame.subarray(0, 12), frame.length)).toBe(true);
+    expect(tracker.startsWithKey(undefined, frame, frame.length)).toBe(false);
+  });
 });
 
 describe('fetch framer, drafts 19 to 23', () => {
