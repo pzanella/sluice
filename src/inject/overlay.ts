@@ -3,6 +3,9 @@
 
 interface OverlayObject {
   track?: string;
+  trackAlias: number;
+  /** A fetch stream: its request ID. */
+  fetch?: number;
   group: number;
   object: number;
   key?: boolean;
@@ -54,7 +57,10 @@ export function createOverlay(doc: Document, setTimer: (run: () => void, ms: num
   render();
   return {
     note(info) {
-      const name = (info.track ?? `alias ${String(info.group)}`).slice(0, 64);
+      const unnamed = info.fetch === undefined ? `alias ${info.trackAlias}` : `fetch ${info.fetch}`;
+      const name = (info.track ?? unnamed).slice(0, 64);
+      // Frames can come before the name of their track.
+      if (info.track !== undefined) tracks.delete(unnamed);
       if (!tracks.has(name) && tracks.size >= MAX_TRACKS) return;
       tracks.set(name, info);
       later();
