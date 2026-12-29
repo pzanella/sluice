@@ -116,6 +116,11 @@ export function createRecorder(now: () => number): Recorder {
   }
   /** The first bytes that the app wrote on each stream it opened, by session and stream. Kept while the session lives. */
   const sentBytes = new Map<string, Uint8Array<ArrayBuffer>>();
+  /** Sessions that closed during the recording: what they asked for is needed until it stops, or a replay cannot answer the app. */
+  const closedNow = new Set<number>();
+  const forgetSent = (sessionId: number): void => {
+    for (const key of [...sentBytes.keys()]) if (key.startsWith(`${sessionId} `)) sentBytes.delete(key);
+  };
   /** By session, then by track name. */
   const counted = new Map<number, Map<string, Counted>>();
   const MAX_GROUPS = 100_000;
@@ -224,7 +229,8 @@ export function createRecorder(now: () => number): Recorder {
       for (const map of [latestGroup, startGroup]) for (const key of [...map.keys()]) if (key.startsWith(`${session.id} `)) map.delete(key);
       for (const key of [...began]) if (key.startsWith(`${session.id} `)) began.delete(key);
       for (const key of [...streams.keys()]) if (key.startsWith(`${session.id} `)) streams.delete(key);
-      for (const key of [...sentBytes.keys()]) if (key.startsWith(`${session.id} `)) sentBytes.delete(key);
+      if (on) closedNow.add(session.id);
+      else forgetSent(session.id);
       if (on && info) known(session).close = { t: now() - session.startedAt - (skipped.get(session.id) ?? 0), closeCode: info.closeCode ?? 0, reason: info.reason ?? '' };
     },
     sent(sessionId, streamId, data) {
@@ -317,6 +323,8 @@ export function createRecorder(now: () => number): Recorder {
         const sent = sentBytes.get(key);
         return sent ? { ...event, sent } : event;
       });
+      for (const id of closedNow) forgetSent(id);
+      closedNow.clear();
       const out: Recording = { events, sessions: Array.from(sessions.values()), truncated };
       events = [];
       sessions.clear();

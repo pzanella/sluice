@@ -60,6 +60,8 @@ What to expect:
 - **Media starts at the first whole group** after Start recording, so up to one group is not in the recording. With IETF MoQT,
   where a group is many streams, each track starts at the first new stream with a key frame, so the replay shows what came after
   Start. If the frames of a track do not say which are key frames, that track starts at the next group.
+- **The replay waits for the player.** Its time stands still until the player asks for a recorded media track (5 minutes at most), so you can start
+  the player when you want. The box on the page says so while it waits. Start a track that is in the recording: the card lists them.
 - **No server is used.** The app gets the same messages in the same timing, and what it writes goes nowhere. So the messages do not change
   with what the app sends.
 - **Rules still apply**, as in a live session. They do not change the recording, which has the data from before the rules.

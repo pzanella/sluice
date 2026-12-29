@@ -251,3 +251,11 @@ for 60 s, up to 64 MiB, and only while the panel is open. If it does not come, t
 NAL unit, and the catalog does not always say which. A unit of 256 to 511 bytes has a length that starts with `00 00 01`, as a start
 code does. So the lengths count only if they end where the frame ends, and start codes are the second try. In a recording only the
 first bytes of a frame can be there, so the size of the whole object is used.
+
+**ADR-70 — The clock of a replay waits for the player.** A user can start the player long after its session opens. Data that plays with no
+player is lost, and data kept for it comes all at once: a player that starts from the frames it received, before its buffer took
+them, can stay paused for ever. So the clock stands still at the first catalog group until the app asks for a recorded catalog, and at the first
+media group until it asks for a recorded media track, then goes on at the recorded pace. After that it never waits again. If the asked track starts later in the
+recording, the clock goes there. The answer to a request comes at once. The wait has a limit of 5 minutes; then the recording plays as
+before. IETF sessions now follow ADR-59 too: a track that the app did not ask for does not go to it. Streams that no recorded request
+explains (a PUBLISH of the server) play at their time.

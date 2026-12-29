@@ -693,8 +693,8 @@ export function install(scope: Scope = globalThis as Scope, options: InstallOpti
           const tick = (): void => {
             // A newer session of the app has the box now.
             if (latest !== replay) return;
-            const { elapsedMs, totalMs, ended } = replay.progress();
-            overlay.progress(elapsedMs, totalMs, ended);
+            const { elapsedMs, totalMs, ended, waiting } = replay.progress();
+            overlay.progress(elapsedMs, totalMs, ended, waiting);
             if (!ended) progressTimer = nativeSetTimeout(tick, 500);
           };
           tick();
