@@ -64,8 +64,7 @@ What Sluice cannot do, or does with limits. The README lists the main ones.
   does not run: reload the page to be sure.
 - **The install warning stays.** Chrome shows "Read and change all your data on all websites" for any extension with
   a DevTools panel. Per-site grants do not remove it.
-- **Tested only on Chromium 156.** The checks for `WebTransportReceiveStream` and
-  `WebTransportSendStream` have never run, because that browser does not expose these globals (ADR-6).
+- **Tested only on Chromium 156 and 159.**
   A sandboxed `srcdoc` frame is patched, and a `data:` frame has no `WebTransport`. The manifest says Chrome 119, because `matchOriginAsFallback`
   needs it, but no version below 156 was tested. The Chrome permission dialog was not tested either: e2e uses a build
   with the demo origin already granted.

@@ -71,4 +71,4 @@ These are **not instrumented at all**, and the panel does not list them:
 - If a worker crashes, its sessions can look open and its slot stays taken. A worker that does not report for 30 s
   counts as gone until it reports again.
 - After you change the switch, reload the page. The checkbox shows the saved switch, not what the open page runs.
-- Tested on Chromium 156 only.
+- Tested on Chromium 156 and 159 only.

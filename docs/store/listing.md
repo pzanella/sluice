@@ -25,7 +25,8 @@ Open the Sluice tab in DevTools, start your app, and you can:
 
 • Monitor each MoQ track (moq-lite 3 to 6, IETF MoQT drafts 7 to 23): bitrate, frames per second, key frames, gaps, pauses, lag and A/V offset, with checks that pass or fail.
 • See what the player shows: frames of its WebCodecs decoders or its <video>, decoder errors and freezes.
-• Inspect every datagram and stream chunk in hex, text or JSON, with track, group and frame numbers.
+• Follow each subscription of the player: its state, the time to its answer, and its errors.
+• Inspect every datagram and stream chunk in hex, text or JSON, with track, group and frame numbers, and MoQ control messages with their fields.
 • Break things on purpose: drop key frames, lose frames, delay a track, edit the catalog, or use a slow or mobile network, with one-click tests or your own rules.
 • Hold a message, edit it and let it go. Inject a message the server never sent.
 • Stall or close the session once, to test rebuffering and reconnects.

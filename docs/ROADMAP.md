@@ -1,8 +1,10 @@
 # Roadmap
 
-Current version: **v0.10.0**. Tags follow SemVer (ADR-53). For what each version brought, see [CHANGELOG.md](../CHANGELOG.md).
+Current version: **v0.11.0**. Tags follow SemVer (ADR-53). For what each version brought, see [CHANGELOG.md](../CHANGELOG.md).
 
-**Next step:** release v1.0.0 (skill `release-checklist`). All items of the [v1.0 milestone](https://github.com/pzanella/sluice/milestone/1) are done.
+**Next step:** v1.0.0 (skill `release-checklist`), after two or three weeks of real use of v0.11.0. All items of the
+[v1.0 milestone](https://github.com/pzanella/sluice/milestone/1) are done. Before it: check a replay with a public moq-lite player, and run the
+extension on an old Chrome, as the manifest says 119.
 
 ## After v1.0
 

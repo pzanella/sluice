@@ -1,17 +1,18 @@
 # Privacy
 
-Last updated: 12 November 2026. This policy covers the Sluice extension for Chrome.
+Last updated: 29 December 2026. This policy covers the Sluice extension for Chrome.
 
 Sluice is a developer tool that runs in your browser. It has no server, no account, no analytics and no remote code.
 
 ## What it reads
 
 On the sites that you turn on, and only there, Sluice reads the WebTransport traffic of the page and counts the frames of its
-video and audio decoders. It does this to show them in the DevTools panel and to apply your rules.
+video and audio decoders. While the panel is open, it also reads which lines of the page code opened a stream or sent a MoQ
+control message, and the numbers of the browser about the connection, such as the round-trip time. It does this to show them in the DevTools panel and to apply your rules.
 
 ## Where data goes
 
-- Traffic and counts go from the page to the DevTools panel of the same tab, only while the panel is open.
+- Traffic, counts, code lines and connection numbers go from the page to the DevTools panel of the same tab, only while the panel is open.
 - Rules and settings are saved in the storage of the extension, on your device.
 - **Reload and play** leaves a short note in the `sessionStorage` of the page: the address of the recording with no query, its
   protocol and the replay options. The new page removes it when it starts. The recording itself is never saved there.
